@@ -2,9 +2,11 @@
 
 **Slot locks.** Alt+Shift+left-click a player inventory slot to lock or unlock it.
 A gold padlock marks the slot. Locks follow the slot across layouts and game sessions
-and block transfers, sorting, hotbar swaps, and manual drops. Empty slots can also be
+and block transfers, sorting, and manual drops. Empty slots can also be
 locked to reserve them. Equipped items still work normally, including durability,
-consumable use, and the world's death rules. To use a different mouse button with
+consumable use, and the world's death rules. When the game forces a full inventory
+drop, a full lock is released if its stack was dropped. Reserved empty slots and
+item-type filters stay in place. To use a different mouse button with
 Alt+Shift, set `slotLock.mouseButton` in `config/dynamicinventory-client.cfg`
 (`0` for left, `1` for right, or `2` for middle).
 
@@ -13,10 +15,29 @@ cursor to restrict that slot to the same item and subtype. An empty filtered
 slot shows a ghost of the item. The same shortcut removes the filter, and
 matching items can be placed or taken normally. If right-click is assigned to
 full locks, use Alt+Shift+left-click for item-type locks instead.
-Shift-click fills matching empty filtered slots before the usual transfer destinations.
+Sorting a player panel returns matching stacks to empty filtered slots in any player panel.
+Shift-click, bulk moves, and push-scrolling also fill matching empty filtered slots before
+the usual destinations. Ghosts preserve the sample item's custom appearance when it is saved.
 
-With **Swappable hotbars → Swap locks: Ignore**, full locks travel with successful
-swaps, including reserved empty slots. Item-type filters stay on their assigned slots.
+**Swappable hotbars → Swap locks: Ignore** is the default for new configurations.
+Full locks travel with successful swaps, including reserved empty slots. Item-type
+filters stay on their assigned slots and accept only matching stacks. In **Respect**
+mode, a slot pair stays in place if either slot has a full lock or an item-type filter.
+
+**Experimental fluid storage (GTNH 2.9.1).** Set `B:enabled=true` in the
+`experimental` section of the server's `config/dynamicinventory-fluid-slots.cfg`
+and restart. In single-player, use the instance's config. The **Fluids** button in
+the player inventory toggles a separate panel with four slots, each holding
+16,000 mB of one fluid. Drag the panel by its header to move it. It remembers its
+position when reopened, and crafting stays available. With the panel open,
+Shift-click one filled container to store its fluid
+in a matching slot or an empty one. You can also left-click a specific fluid
+slot with a container, or drag the container there and release. Right-click a
+fluid slot with a compatible container to fill it.
+
+The experiment supports reversible Forge containers and portable tanks. It
+leaves the original stack untouched if a transformed container has nowhere to
+go. Fluid storage survives death and disabling the experiment.
 
 Attached inventory stays the default. Separate panels are enabled for the main
 player inventory and all eleven vanilla container families: chests, crafting,
@@ -29,6 +50,10 @@ HarvestCraft's reviewed processing machines also support separate panels; the
 nightly lab includes its seven enabled machines (the Grinder is pack-disabled).
 AE2's 27 exact reviewed machine, terminal and standalone tool families support separate panels,
 including their native upgrade, view-cell and network-tool side frames.
+
+With a container open and an empty cursor, Ctrl+Space+left-click a pin in **AE2 Pins**
+to move as much of that item as the open container can accept from the linked
+wireless network. The shortcut fills compatible container slots only.
 
 Sorting a detached player-storage panel affects only that panel's members,
 including offscreen rows. The Main header's sort button sorts Main; native pins

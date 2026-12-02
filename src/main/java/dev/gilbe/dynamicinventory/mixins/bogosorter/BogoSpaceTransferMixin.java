@@ -10,6 +10,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import dev.gilbe.dynamicinventory.client.ContainerPanelAccess;
 import dev.gilbe.dynamicinventory.client.DetachedChestPanel;
+import dev.gilbe.dynamicinventory.client.Mui2PendingInputEvents;
+import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 import dev.gilbe.dynamicinventory.network.PanelSortRequest;
 
@@ -22,8 +24,13 @@ public abstract class BogoSpaceTransferMixin {
         cancellable = true)
     private static void dynamicinventory$movePanel(GuiContainer screen, boolean sameItemOnly,
         CallbackInfoReturnable<Boolean> cir) {
+        if (sameItemOnly) {
+            if (PackCompatibility.supports("modularui2") && Mui2PendingInputEvents.moveMatchingToMachine(screen))
+                cir.setReturnValue(true);
+            return;
+        }
         var slot = ((ContainerPanelAccess) screen).dynamicinventory$hoveredSlot();
-        if (sameItemOnly || slot == null) return;
+        if (slot == null) return;
         var host = DetachedChestPanel.of(screen);
         if (host == null) return;
         int source = slot.slotNumber;

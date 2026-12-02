@@ -14,7 +14,12 @@ import dev.gilbe.dynamicinventory.client.NativeInventoryPanel;
 @Mixin(GuiContainer.class)
 public abstract class NeiContainerWheelMixin extends GuiScreen {
 
-    @Inject(method = { "handleMouseInput", "func_146274_d" }, at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(
+        method = { "handleMouseInput", "func_146274_d" },
+        at = @At("HEAD"),
+        cancellable = true,
+        remap = false,
+        require = 0)
     private void dynamicinventory$wheel(CallbackInfo ci) {
         if (dev.gilbe.dynamicinventory.client.PanelSettingsOverlay.handleMouse(this)
             || NativeInventoryPanel.handlePointer(this)

@@ -17,7 +17,8 @@ public abstract class NeiPinnedRecipeMixin {
 
     @ModifyVariable(method = "handleKeyEvent", at = @At("HEAD"), argsOnly = true, require = 0)
     private static ItemStack dynamicinventory$pinnedRecipe(ItemStack original) {
-        if (!PackCompatibility.aePinnedPanel() || !KeyManager.isKeyDown("recipe.recipe")) return original;
+        if (!PackCompatibility.aePinnedPanel()
+            || !(KeyManager.isKeyDown("recipe.recipe") || KeyManager.isKeyDown("recipe.usage"))) return original;
         var mouse = GuiDraw.getMousePosition();
         ItemStack pinned = AePinnedPanel.recipeStack(Minecraft.getMinecraft().currentScreen, mouse.x, mouse.y);
         return pinned == null ? original : pinned;

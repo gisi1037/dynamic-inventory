@@ -58,8 +58,15 @@ public final class PanelSortScope {
     public static boolean reserved(SlotAccessor slot) {
         return matchesPlayerSlot(
             slot,
-            (inventory, raw) -> InventorySlotLocks.locked(inventory, raw) || HotbarBanks.isReserved(inventory, raw)
-                || InventorySlotLocks.template(inventory.player, InventorySlotLocks.index(inventory, raw)) != null);
+            (inventory, raw) -> InventorySlotLocks.locked(inventory, raw) || HotbarBanks.isReserved(inventory, raw))
+            || typeFiltered(slot);
+    }
+
+    public static boolean typeFiltered(SlotAccessor slot) {
+        return matchesPlayerSlot(
+            slot,
+            (inventory, raw) -> InventorySlotLocks.template(inventory.player, InventorySlotLocks.index(inventory, raw))
+                != null);
     }
 
     /** Retain the native shortcut's order and pin/lock exclusions. Only restrict player destinations. */

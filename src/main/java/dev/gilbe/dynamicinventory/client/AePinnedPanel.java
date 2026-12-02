@@ -29,7 +29,6 @@ import appeng.core.AEConfig;
 import appeng.helpers.WirelessTerminalGuiObject;
 import appeng.items.contents.PinList;
 import appeng.util.item.AEItemStack;
-import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -49,7 +48,6 @@ public final class AePinnedPanel extends Gui {
     private static final AtomicReference<AePinsChannel.Snapshot> INCOMING = new AtomicReference<>();
     private static final int FOREGROUND_RENEW_TICKS = 40;
     private static final int HEADER = 20, CELL = 18, SCROLLBAR = 5;
-    private static final boolean LWJGL3 = Loader.isModLoaded("lwjgl3ify");
 
     private boolean enabled, remote, foreground;
     private long epoch;
@@ -322,7 +320,18 @@ public final class AePinnedPanel extends Gui {
         PANEL.retainedGeometry = PlayerPanelProfiles.pins(host.key());
     }
 
+    static void clearRetainedPosition(GuiScreen gui) {
+        if (PANEL.paintedScreen == gui) {
+            PANEL.retainedBounds = null;
+            PANEL.retainedGeometry = null;
+        }
+    }
+
     public static void draw(GuiScreen gui, int x, int y) {
+        draw(gui, x, y, true);
+    }
+
+    public static void draw(GuiScreen gui, int x, int y, boolean hover) {
         DetachedChestPanel host = DetachedChestPanel.of(gui);
         if (host == null || PanelSettingsOverlay.isOpen(gui)) {
             if (PANEL.gestureScreen == gui) PANEL.clearGesture();
@@ -337,8 +346,8 @@ public final class AePinnedPanel extends Gui {
             GL11.glDisable(GL11.GL_LIGHTING);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glTranslatef(0, 0, 180);
-            PANEL.paint(gui, host, x, y);
-            if (PANEL.optionsScreen == gui) PANEL.paintOptions(gui, host, x, y);
+            PANEL.paint(gui, host, hover ? x : -1, hover ? y : -1);
+            if (PANEL.optionsScreen == gui) PANEL.paintOptions(gui, host, hover ? x : -1, hover ? y : -1);
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();
@@ -426,7 +435,7 @@ public final class AePinnedPanel extends Gui {
         }
         Rect track = scrollTrack(area, entries.size());
         if (track != null) {
-            if (scrollingScreen == gui && Mouse.isButtonDown(0)) scrollTo(area, track, entries.size(), y);
+            if (y >= 0 && scrollingScreen == gui && Mouse.isButtonDown(0)) scrollTo(area, track, entries.size(), y);
             Rect thumb = scrollThumb(area, track, entries.size());
             drawRect(track.x, track.y, track.right(), track.bottom(), InventoryGuiTheme.get().panelShadow);
             drawRect(thumb.x, thumb.y, thumb.right(), thumb.bottom(), InventoryGuiTheme.get().panelHighlight);
@@ -606,17 +615,19 @@ public final class AePinnedPanel extends Gui {
             if (button >= 0 && down) PANEL.clearShiftClick();
             return true;
         }
-        if (PANEL.enabled && button < 0
-            && Mouse.getEventDWheel() != 0
+        if (button < 0 && Mouse.getEventDWheel() != 0
             && gui instanceof GuiContainer container
-            && PackClientCompatibility.usesItemWheelTransfer(container)
-            && PANEL.transferPlayerWheel(
-                container,
-                host,
-                host.playerSlotAt(x, y, false),
-                y,
-                wheelSteps(Mouse.getEventDWheel())))
-            return true;
+            && PackClientCompatibility.usesItemWheelTransfer(container)) {
+            int slot = host.playerSlotAt(x, y, false);
+            int steps = NativeInventoryPanel.wheelSteps(Mouse.getEventDWheel());
+            if (slot >= 0 && codechicken.nei.NEIClientConfig.isMouseScrollTransferEnabled()
+                && SlotLockControls.scrollToFilter(
+                    container,
+                    container.inventorySlots.getSlot(slot),
+                    PackClientCompatibility.pinsTransferAmount(steps, false)))
+                return true;
+            if (PANEL.enabled && PANEL.transferPlayerWheel(container, host, slot, y, steps)) return true;
+        }
         if (button == 0 && down && !SlotLockControls.isToggle(button) && gui instanceof GuiContainer container) {
             int slotId = host.playerSlotAt(x, y, false);
             if (slotId < 0) PANEL.clearShiftClick();
@@ -643,12 +654,15 @@ public final class AePinnedPanel extends Gui {
 
     private boolean playerClick(GuiContainer container, int slotId, boolean trackDoubleClick) {
         boolean shift = GuiScreen.isShiftKeyDown();
-        boolean bulk = bulkModifier();
+        boolean alt = altDown();
         boolean space = Keyboard.isKeyDown(Keyboard.KEY_SPACE);
+        boolean bulk = alt || space;
         GuiScreen gui = container;
-        if (space && gui instanceof TerminalPinsView && spaceTransferNative(container, slotId)) return true;
-        if (!enabled || !shift && !bulk
-            || DetachedChestPanel.of(gui) == null
+        boolean nativeTerminal = gui instanceof TerminalPinsView;
+        if (space && nativeTerminal && spaceTransferNative(container, slotId)) return true;
+        // Alt-click deposits into the open terminal even when the separate Pins panel is hidden.
+        if (!enabled && !(nativeTerminal && alt)) return false;
+        if (!shift && !bulk || DetachedChestPanel.of(gui) == null
             || PanelSettingsOverlay.isOpen(gui)
             || ClientInputGuard.isPending(gui)
             || slotId < 0
@@ -668,7 +682,7 @@ public final class AePinnedPanel extends Gui {
             return false;
         if (shift && !bulk && AppliedEnergisticsPatternTransfers.canLoadPattern(container.inventorySlots, stack))
             return false;
-        if (gui instanceof TerminalPinsView) {
+        if (nativeTerminal) {
             if (bulk && stack != null) {
                 move(container, 0, 0, Transfer.DEPOSIT_TERMINAL_ALL, slotId, AEItemStack.create(stack));
                 return true;
@@ -787,10 +801,6 @@ public final class AePinnedPanel extends Gui {
         return Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
     }
 
-    private static int wheelSteps(int wheel) {
-        return LWJGL3 ? wheel : Integer.signum(wheel) * (1 + (Math.abs(wheel) - 1) / 120);
-    }
-
     public static boolean mouse(GuiScreen gui) {
         Minecraft client = Minecraft.getMinecraft();
         int x = Mouse.getEventX() * gui.width / client.displayWidth;
@@ -881,7 +891,7 @@ public final class AePinnedPanel extends Gui {
         Entry entry = entryAt(area, entries, x, y);
         TerminalPinsView view = sourceTerminal(gui);
         if (wheel != 0) {
-            int steps = wheelSteps(wheel);
+            int steps = NativeInventoryPanel.wheelSteps(wheel);
             if (horizontalMax > 0 && altDown() && entry == null) {
                 columnScroll = Math.max(0, Math.min(horizontalMax, columnScroll - steps));
                 return true;
@@ -925,10 +935,18 @@ public final class AePinnedPanel extends Gui {
 
     private void clickEntry(GuiContainer gui, TerminalPinsView view, Entry entry, int button) {
         if (entry.stack == null && entry.index < PinList.PLAYER_OFFSET) return;
-        var inventory = Minecraft.getMinecraft().thePlayer.inventory;
-        ItemStack cursor = prediction.cursor(gui, inventory);
+        var player = Minecraft.getMinecraft().thePlayer;
+        ItemStack cursor = prediction.cursor(gui, player.inventory);
         boolean shift = GuiScreen.isShiftKeyDown();
         int window = gui.inventorySlots.windowId;
+        if (button == 0 && GuiScreen.isCtrlKeyDown() && Keyboard.isKeyDown(Keyboard.KEY_SPACE)) {
+            if (view == null && remote
+                && cursor == null
+                && gui.inventorySlots != player.inventoryContainer
+                && entry.stack instanceof IAEItemStack item)
+                AePinsChannel.transfer(epoch, window, entry.index, Transfer.FILL_OPEN_INVENTORY, 0, 0, item);
+            return;
+        }
         if (button == 2 && cursor == null && (view != null || remote) && entry.stack instanceof IAEItemStack item) {
             AePinsChannel.transfer(view == null ? epoch : 0, window, entry.index, Transfer.CRAFT, 0, 0, item);
             return;
@@ -986,7 +1004,7 @@ public final class AePinnedPanel extends Gui {
         int x = access.dynamicinventory$left() + slot.xDisplayPosition + 8;
         int y = access.dynamicinventory$top() + slot.yDisplayPosition + 8;
         return host.playerSlotAt(x, y, false) == slot.slotNumber
-            && PANEL.transferPlayerWheel(gui, host, slot.slotNumber, y, wheelSteps(wheel));
+            && PANEL.transferPlayerWheel(gui, host, slot.slotNumber, y, NativeInventoryPanel.wheelSteps(wheel));
     }
 
     private boolean transferPlayerWheel(GuiContainer gui, DetachedChestPanel host, int slotId, int y, int steps) {
@@ -1119,6 +1137,7 @@ public final class AePinnedPanel extends Gui {
             || PANEL.optionsScreen == gui
             || PanelSettingsOverlay.isOpen(gui)
             || ClientInputGuard.isPending(gui)
+            || NativeInventoryPanel.popupCovers(gui, x, y)
             || !area.contains(x, y)) return null;
         List<Entry> entries = PANEL.entries(gui);
         Rect scrollbar = PANEL.scrollTrack(area, entries.size());

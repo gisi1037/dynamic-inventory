@@ -5,6 +5,7 @@ import java.io.File;
 import net.minecraftforge.common.config.Configuration;
 
 import dev.gilbe.dynamicinventory.inventory.HotbarBanks;
+import dev.gilbe.dynamicinventory.inventory.PlayerFluidSlots;
 
 /** Local presentation preferences, never a server inventory capacity setting. */
 public final class InventoryViewSettings {
@@ -16,11 +17,17 @@ public final class InventoryViewSettings {
     public static boolean automaticStorageScroll = true;
     public static boolean centerLastRow = true;
     public static boolean hotbarPanelVisible = false;
-    static boolean hotbarSwapIgnoresLocks;
+    static boolean hotbarSwapIgnoresLocks = true;
     static int slotLockMouseButton;
     static int hotbarPanelColumns = 9;
     static int hotbarPanelRows = HotbarBanks.MAX_BANKS;
     static int hotbarPanelX = -1, hotbarPanelY = -1;
+    static int fluidPanelX = -1, fluidPanelY = -1;
+    static int fluidPanelColumns = PlayerFluidSlots.BASE_COUNT;
+    static boolean fluidPanelVisible;
+    static final PlayerPanelProfile DEFAULT_FLUID_APPEARANCE = PlayerPanelProfile.DEFAULT.withAppearance(2, 2, 0, 2)
+        .withMinimumMargin(7);
+    static PlayerPanelProfile fluidAppearance = DEFAULT_FLUID_APPEARANCE;
     private static final String TERMINAL_CATEGORY = "ae2terminal";
     private static final String[] TERMINAL_ROW_KEYS = { "smallRows", "tallRows", "fullRows" };
     private static final int[] terminalRows = { 3, 6, 6 };
@@ -46,8 +53,8 @@ public final class InventoryViewSettings {
         hotbarSwapIgnoresLocks = configuration.getBoolean(
             "ignoreSlotLocksWhenSwapping",
             "hotbars",
-            false,
-            "Let hotbar bank swaps move stacks together with full locks. Item type restrictions still apply.");
+            true,
+            "Ignore lets full locks move with their stacks while item filters stay in place. Respect skips slots with either lock type.");
         slotLockMouseButton = configuration.getInt(
             "mouseButton",
             "slotLock",
@@ -124,6 +131,24 @@ public final class InventoryViewSettings {
             .getBoolean("showPanel", "hotbars", false, "Show the reserved hotbar rows in their own panel.");
         hotbarPanelX = configuration.getInt("panelX", "hotbars", -1, -1, 10000, "Hotbar panel horizontal position.");
         hotbarPanelY = configuration.getInt("panelY", "hotbars", -1, -1, 10000, "Hotbar panel vertical position.");
+        fluidPanelX = configuration.getInt("panelX", "fluids", -1, -1, 10000, "Fluid panel horizontal position.");
+        fluidPanelY = configuration.getInt("panelY", "fluids", -1, -1, 10000, "Fluid panel vertical position.");
+        fluidPanelColumns = configuration.getInt(
+            "panelColumns",
+            "fluids",
+            PlayerFluidSlots.BASE_COUNT,
+            1,
+            PlayerFluidSlots.BASE_COUNT,
+            "Fluid panel columns.");
+        fluidPanelVisible = configuration.getBoolean("showPanel", "fluids", false, "Show the Fluids breakout panel.");
+        fluidAppearance = DEFAULT_FLUID_APPEARANCE
+            .withAppearance(
+                configuration
+                    .getInt("frameStyle", "fluids", 2, -1, NativePanelFrame.SEAMLESS, "Fluid panel frame style."),
+                configuration.getInt("borderWidth", "fluids", 2, 0, 6, "Fluid panel bevel width."),
+                configuration.getInt("frameCrop", "fluids", 0, 0, 8, "Fluid panel frame crop."),
+                configuration.getInt("cornerCrop", "fluids", 2, 0, 8, "Fluid panel corner crop."))
+            .withMinimumMargin(configuration.getInt("minimumMargin", "fluids", 7, 4, 18, "Fluid panel bevel margin."));
         hotbarPanelColumns = configuration
             .getInt("panelColumns", "hotbars", 9, 1, 9, "Preferred number of columns in the visible hotbar panel.");
         hotbarPanelRows = configuration.getInt(
@@ -183,7 +208,7 @@ public final class InventoryViewSettings {
 
     static void toggleHotbarSwapLocks() {
         hotbarSwapIgnoresLocks = !hotbarSwapIgnoresLocks;
-        configuration.get("hotbars", "ignoreSlotLocksWhenSwapping", false)
+        configuration.get("hotbars", "ignoreSlotLocksWhenSwapping", true)
             .set(hotbarSwapIgnoresLocks);
         configuration.save();
     }
@@ -273,6 +298,48 @@ public final class InventoryViewSettings {
                 .set(x);
             configuration.get("hotbars", "panelY", -1)
                 .set(y);
+            configuration.save();
+        }
+    }
+
+    static void setFluidPanelLayout(int x, int y, int columns) {
+        fluidPanelX = x;
+        fluidPanelY = y;
+        fluidPanelColumns = columns;
+        if (configuration != null) {
+            configuration.get("fluids", "panelX", -1)
+                .set(x);
+            configuration.get("fluids", "panelY", -1)
+                .set(y);
+            configuration.get("fluids", "panelColumns", PlayerFluidSlots.BASE_COUNT)
+                .set(columns);
+            configuration.save();
+        }
+    }
+
+    static void setFluidPanelVisible(boolean visible) {
+        if (fluidPanelVisible == visible) return;
+        fluidPanelVisible = visible;
+        if (configuration != null) {
+            configuration.get("fluids", "showPanel", false)
+                .set(visible);
+            configuration.save();
+        }
+    }
+
+    static void setFluidAppearance(PlayerPanelProfile profile) {
+        fluidAppearance = profile;
+        if (configuration != null) {
+            configuration.get("fluids", "frameStyle", 2)
+                .set(profile.frameStyle);
+            configuration.get("fluids", "borderWidth", 2)
+                .set(profile.borderWidth);
+            configuration.get("fluids", "frameCrop", 0)
+                .set(profile.frameCrop);
+            configuration.get("fluids", "cornerCrop", 2)
+                .set(profile.cornerCrop);
+            configuration.get("fluids", "minimumMargin", 7)
+                .set(profile.minimumMargin);
             configuration.save();
         }
     }

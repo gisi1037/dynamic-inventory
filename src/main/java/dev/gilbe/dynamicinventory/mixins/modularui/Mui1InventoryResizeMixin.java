@@ -16,14 +16,25 @@ import com.gtnewhorizons.modularui.api.widget.Widget;
 
 import dev.gilbe.dynamicinventory.client.InventoryViewportLayout;
 import dev.gilbe.dynamicinventory.compat.mui1.InventoryViewport;
+import dev.gilbe.dynamicinventory.compat.mui1.Mui1WindowAccess;
 
 @Mixin(value = ModularWindow.class, remap = false)
-public abstract class Mui1InventoryResizeMixin {
+public abstract class Mui1InventoryResizeMixin implements Mui1WindowAccess {
 
     @Shadow
     private Size size;
     @Unique
     private int dynamicinventory$nativeHeight = -1;
+
+    @Override
+    public int dynamicinventory$nativeHeight() {
+        return dynamicinventory$nativeHeight;
+    }
+
+    @Override
+    public void dynamicinventory$setDisplaySize(Size size) {
+        this.size = size;
+    }
 
     @Inject(method = "onResize", at = @At("HEAD"))
     private void dynamicinventory$fit(Size screen, CallbackInfo ci) {

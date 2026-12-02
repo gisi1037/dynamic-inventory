@@ -31,20 +31,30 @@ public final class PanelSettingsOverlay {
 
     private static View active;
 
+    private enum Scope {
+        INVENTORY,
+        PINS,
+        FLUIDS
+    }
+
     private static View currentFor(GuiScreen host) {
         if (active != null && !active.hostCurrent()) active = null;
         return active != null && active.host == host ? active : null;
     }
 
     public static boolean open(GuiContainer host, DetachedChestPanel panel) {
-        return open(host, panel, false);
+        return open(host, panel, Scope.INVENTORY);
     }
 
     static boolean openPins(GuiContainer host, DetachedChestPanel panel) {
-        return open(host, panel, true);
+        return open(host, panel, Scope.PINS);
     }
 
-    private static boolean open(GuiContainer host, DetachedChestPanel panel, boolean pins) {
+    static boolean openFluids(GuiContainer host, DetachedChestPanel panel) {
+        return open(host, panel, Scope.FLUIDS);
+    }
+
+    private static boolean open(GuiContainer host, DetachedChestPanel panel, Scope scope) {
         Minecraft mc = Minecraft.getMinecraft();
         currentFor(host);
         if (active != null || mc.currentScreen != host
@@ -54,7 +64,7 @@ public final class PanelSettingsOverlay {
             || mc.thePlayer.inventory.getItemStack() != null
             || ((ContainerPanelAccess) host).dynamicinventory$draggingItems()
             || PackCompatibility.enabled() && PackClientCompatibility.neiDragging()) return false;
-        active = new View(host, panel, pins);
+        active = new View(host, panel, scope);
         active.setWorldAndResolution(mc, host.width, host.height);
         return true;
     }
@@ -67,8 +77,10 @@ public final class PanelSettingsOverlay {
         View view = currentFor(host);
         if (view == null) return false;
         if (!view.current()) view.closing = true;
-        // Drain this entire input batch, including events after Save/Cancel and their release.
-        view.handleInput();
+        // The menu is drawn over the native screen. Reposting its events would let ModularUI
+        // dispatch them to the underlying container, including its last hovered slot.
+        while (Mouse.isCreated() && Mouse.next()) if (!view.closing) view.handleMouseInput();
+        while (Keyboard.isCreated() && Keyboard.next()) if (!view.closing) view.handleKeyboardInput();
         if (view.closing && !Mouse.isButtonDown(0) && !Mouse.isButtonDown(1) && !Mouse.isButtonDown(2)) active = null;
         return true;
     }
@@ -115,7 +127,7 @@ public final class PanelSettingsOverlay {
         private final Container container;
         private final List<Slot> slots;
         private final DetachedChestPanel panel;
-        private final boolean pins;
+        private final Scope scope;
         private final int capacity;
         private final int storageCapacity;
         private final java.util.Set<Integer> excluded;
@@ -138,14 +150,16 @@ public final class PanelSettingsOverlay {
         private boolean roomy;
         private boolean dispatchingClick, rebuildPending;
         private boolean global, closing, groups;
+        private boolean showFluids;
         private int page, confirm = -1, groupPage, left, top, menuWidth;
         private String status = "";
         private final List<String> groupNames = new ArrayList<>();
 
-        private View(GuiContainer host, DetachedChestPanel panel, boolean pins) {
+        private View(GuiContainer host, DetachedChestPanel panel, Scope scope) {
             this.host = host;
             this.panel = panel;
-            this.pins = pins;
+            this.scope = scope;
+            showFluids = InventoryViewSettings.fluidPanelVisible;
             container = host.inventorySlots;
             slots = new ArrayList<>(container.inventorySlots);
             storageCapacity = InventoryLayout.of(Minecraft.getMinecraft().thePlayer.inventory)
@@ -155,9 +169,10 @@ public final class PanelSettingsOverlay {
             capacity = storageCapacity - excluded.size();
             global = panel == null;
             selected = panel == null ? PlayerPanelSet.MAIN : panel.selected();
-            if (pins) {
+            if (scope != Scope.INVENTORY) {
                 page = 2;
-                draft = initialMain = PlayerPanelProfiles.pinsAppearance(panel.key());
+                draft = initialMain = scope == Scope.PINS ? PlayerPanelProfiles.pinsAppearance(panel.key())
+                    : InventoryViewSettings.fluidAppearance;
             } else load();
         }
 
@@ -227,9 +242,11 @@ public final class PanelSettingsOverlay {
             top = Math.max(2, (height - menuHeight) / 2);
             buttonList.clear();
             int scopeWidth = (menuWidth - 20) / 2;
-            if (pins) {
-                add(21, 8, roomy ? 42 : 35, scopeWidth, "Make global default");
-                add(40, 12 + scopeWidth, roomy ? 42 : 35, scopeWidth, "Reset to global default");
+            if (scope != Scope.INVENTORY) {
+                if (scope == Scope.PINS) {
+                    add(21, 8, roomy ? 42 : 35, scopeWidth, "Make global default");
+                    add(40, 12 + scopeWidth, roomy ? 42 : 35, scopeWidth, "Reset to global default");
+                } else add(40, 8, roomy ? 42 : 35, menuWidth - 16, "Reset appearance");
                 appearanceControls();
                 add(0, 8, footerY, scopeWidth, "Cancel");
                 add(50, 12 + scopeWidth, footerY, scopeWidth, "Apply / Done");
@@ -397,7 +414,10 @@ public final class PanelSettingsOverlay {
             geometryFields.put("x", textField(editorX + inset, positionY, half - inset - 8, percent(draft.anchorX), 6));
             geometryFields
                 .put("y", textField(editorX + half + inset, positionY, half - inset, percent(draft.anchorY), 6));
-            add(10, editorX, toolsY, editorWidth, "Center selected panel");
+            if (panel != null && FluidSlotsView.available()) {
+                add(10, editorX, toolsY, half - 2, "Center panel");
+                add(74, editorX + half + 2, toolsY, editorWidth - half - 2, fluidPanelLabel());
+            } else add(10, editorX, toolsY, editorWidth, "Center selected panel");
             add(1, editorX, layoutY, editorWidth, mainDraft.detached ? "Main: Detached" : "Main: Attached");
         }
 
@@ -508,6 +528,10 @@ public final class PanelSettingsOverlay {
             buttonList.add(new CompactButton(id, left + x, top + y, w, label));
         }
 
+        private String fluidPanelLabel() {
+            return showFluids ? "Fluids: On" : "Fluids: Off";
+        }
+
         private void adjusters(int id, int y) {
             add(id, 8, y, 24, "-");
             add(id + 1, menuWidth - 32, y, 24, "+");
@@ -521,7 +545,21 @@ public final class PanelSettingsOverlay {
                 closing = true;
                 return;
             }
-            if (pins) {
+            if (id == 74) {
+                showFluids = !showFluids;
+                button.displayString = fluidPanelLabel();
+                return;
+            }
+            if (scope == Scope.FLUIDS) {
+                if (id == 50) {
+                    InventoryViewSettings.setFluidAppearance(draft);
+                    closing = true;
+                } else if (id == 40) draft = InventoryViewSettings.DEFAULT_FLUID_APPEARANCE;
+                else if (id >= 11 && id <= 19) editAppearance(id);
+                initGui();
+                return;
+            }
+            if (scope == Scope.PINS) {
                 if (id == 21 || id == 40 || id == 50) {
                     try {
                         if (id != 50 || !draft.toJson()
@@ -556,8 +594,24 @@ public final class PanelSettingsOverlay {
                 initGui();
                 return;
             }
-            // Inheriting discards the pending draft, including incomplete numeric fields.
-            if (id != 40 && !storeDraft()) return;
+            if (id == 40) {
+                if (panel == null) return;
+                // A native widget rebuild can replace the layout controller without replacing its slots.
+                DetachedChestPanel live = DetachedChestPanel.of(host);
+                if (live == null || !live.key()
+                    .equals(panel.key())) {
+                    closing = true;
+                    return;
+                }
+                try {
+                    live.inherit();
+                    closing = true;
+                } catch (IOException failure) {
+                    status = "Reset failed; backups retained";
+                }
+                return;
+            }
+            if (!storeDraft()) return;
             if (id == 70) {
                 try {
                     if (total() != capacity) throw new IllegalArgumentException("Allocate all slots first");
@@ -639,6 +693,7 @@ public final class PanelSettingsOverlay {
                         .equals(initialPanels.toJson())
                         && mainDraft.toJson()
                             .equals(initialMain.toJson())) {
+                        InventoryViewSettings.setFluidPanelVisible(showFluids);
                         closing = true;
                         return;
                     }
@@ -654,6 +709,7 @@ public final class PanelSettingsOverlay {
                     else if (panel == null) PlayerPanelProfiles.applyPanels(allocated, null, mainDraft);
                     else panel.apply(allocated, mainDraft, global);
                     if (panel != null) panel.reload();
+                    InventoryViewSettings.setFluidPanelVisible(showFluids);
                     closing = true;
                 } catch (IOException failure) {
                     status = failure.getMessage() == null ? "Save failed; previous layout retained"
@@ -690,19 +746,14 @@ public final class PanelSettingsOverlay {
             } else if (id == 44 || id == 45) {
                 groupPage = clamp(groupPage + (id == 44 ? -1 : 1), 0, Math.max(0, (groupNames.size() - 1) / 4));
                 confirm = -1;
-            } else if (id == 40 || id == 41 || id == 42 || id >= 100) {
-                if (id != 40 && confirm != id) {
+            } else if (id == 41 || id == 42 || id >= 100) {
+                if (confirm != id) {
                     confirm = id;
                     initGui();
                     return;
                 }
                 try {
-                    if (id == 40) {
-                        panel.select(selected);
-                        panel.inherit();
-                        global = false;
-                        closing = true;
-                    } else if (id == 41) PlayerPanelProfiles.resetGlobal();
+                    if (id == 41) PlayerPanelProfiles.resetGlobal();
                     else {
                         String group = id >= 100 ? groupNames.get(id - 100) : null;
                         NativeLayoutPatches.reset(group);
@@ -724,8 +775,8 @@ public final class PanelSettingsOverlay {
             if (id == 11) {
                 int style = draft.frameStyle == NativePanelFrame.SEAMLESS ? -1 : draft.frameStyle + 1;
                 draft = draft.withAppearance(style, draft.borderWidth, draft.frameCrop, draft.cornerCrop);
-                if (!pins && PlayerPanelSet.MAIN.equals(selected) && style == NativePanelFrame.SEAMLESS)
-                    draft = draft.detached(true);
+                if (scope == Scope.INVENTORY && PlayerPanelSet.MAIN.equals(selected)
+                    && style == NativePanelFrame.SEAMLESS) draft = draft.detached(true);
             } else if (id <= 17) {
                 int change = id % 2 == 0 ? -1 : 1;
                 draft = draft.withAppearance(
@@ -817,13 +868,12 @@ public final class PanelSettingsOverlay {
             InventoryGuiTheme theme = InventoryGuiTheme.get();
             drawRect(0, 0, width, height, 0x99000000);
             NativePanelFrame.drawSettingsFrame(left - 2, top - 2, menuWidth + 4, menuHeight + 4);
-            drawCenteredString(
-                fontRendererObj,
-                pins ? "AE2 Pins Appearance" : "Inventory panels",
-                width / 2,
-                top + 7,
-                theme.settingsText);
-            if (!pins) drawCenteredString(
+            drawCenteredString(fontRendererObj, switch (scope) {
+                case INVENTORY -> "Inventory panels";
+                case PINS -> "AE2 Pins Appearance";
+                case FLUIDS -> "Fluids Appearance";
+            }, width / 2, top + 7, theme.settingsText);
+            if (scope == Scope.INVENTORY) drawCenteredString(
                 fontRendererObj,
                 total() + " / " + capacity + " slots | Main keeps remaining slots",
                 width / 2,

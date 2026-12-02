@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import codechicken.lib.vec.Rectangle4i;
 import dev.gilbe.dynamicinventory.client.DetachedChestPanel;
+import dev.gilbe.dynamicinventory.client.FluidSlotsView;
 import dev.gilbe.dynamicinventory.client.InventoryPanelLayout;
 import dev.gilbe.dynamicinventory.client.InventoryPanelLayout.Rect;
 
@@ -24,7 +25,8 @@ public abstract class NeiBookmarkBoundsMixin {
         Rect pins = dev.gilbe.dynamicinventory.compat.PackCompatibility.aePinnedPanel()
             ? dev.gilbe.dynamicinventory.client.AePinnedPanel.occupied(gui)
             : null;
-        if (panel == null || !panel.detached() && pins == null) return;
+        boolean fluids = FluidSlotsView.bounds(gui) != null;
+        if (panel == null || !panel.detached() && pins == null && !fluids) return;
         Rectangle4i original = cir.getReturnValue();
         java.util.List<Rect> obstacles = new java.util.ArrayList<>(panel.occupiedBounds());
         if (pins != null) obstacles.add(pins);

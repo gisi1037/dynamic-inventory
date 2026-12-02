@@ -28,7 +28,11 @@ public class CommonProxy {
 
     public void receiveHotbarSwap(dev.gilbe.dynamicinventory.network.HotbarSwapReply reply) {}
 
-    public void receiveInventoryLocks(net.minecraft.network.INetHandler connection, int[] locks, int[] types) {}
+    public void receiveInventoryLocks(net.minecraft.network.INetHandler connection, int[] locks, int[] types,
+        net.minecraft.nbt.NBTTagCompound samples) {}
+
+    public void receiveFluidSlots(net.minecraft.network.INetHandler connection,
+        net.minecraft.nbt.NBTTagCompound contents) {}
 
     public void receiveAePins(dev.gilbe.dynamicinventory.network.AePinsChannel.Snapshot snapshot) {}
 
@@ -75,6 +79,8 @@ public class CommonProxy {
         dev.gilbe.dynamicinventory.network.PanelTransferRequest.initialize();
         dev.gilbe.dynamicinventory.network.HotbarRequest.initialize();
         dev.gilbe.dynamicinventory.network.InventoryLockSync.initialize();
+        dev.gilbe.dynamicinventory.inventory.PlayerFluidSlots.configure(event.getModConfigurationDirectory());
+        dev.gilbe.dynamicinventory.network.FluidSlotSync.initialize();
         dev.gilbe.dynamicinventory.network.MainInventoryRoutingRequest.initialize();
         if (PackCompatibility.aePinnedPanel()) dev.gilbe.dynamicinventory.network.AePinsChannel.initialize();
 
@@ -99,7 +105,7 @@ public class CommonProxy {
     // Record the actual loaded dependency versions for the selected qualification profile.
     public void postInit(FMLPostInitializationEvent event) {
         // Both client and server must replace Bogo's native ranges after its default compat initialization.
-        if (PackCompatibility.enabled()) BogoInventoryCompatibility.initialize();
+        if (PackCompatibility.bogo()) BogoInventoryCompatibility.initialize();
         dev.gilbe.dynamicinventory.upgrades.UpgradeRecipes.register();
         BaselineDiagnostics.writeRuntimeManifest();
     }

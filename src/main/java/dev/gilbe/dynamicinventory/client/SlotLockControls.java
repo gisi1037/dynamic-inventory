@@ -17,9 +17,13 @@ import org.lwjgl.opengl.GL11;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import dev.gilbe.dynamicinventory.compat.PackClientCompatibility;
+import dev.gilbe.dynamicinventory.compat.PackCompatibility;
+import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
 import dev.gilbe.dynamicinventory.network.InventoryLockSync;
+import dev.gilbe.dynamicinventory.network.PanelTransferRequest;
 
 public final class SlotLockControls {
 
@@ -109,13 +113,59 @@ public final class SlotLockControls {
         toggledScreen.clear();
     }
 
+    public static boolean scrollToFilter(GuiScreen screen, Slot source, int amount) {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (amount <= 0 || player == null
+            || source == null
+            || !(screen instanceof GuiContainer gui)
+            || player.openContainer != gui.inventorySlots
+            || source.slotNumber < 0
+            || source.slotNumber >= gui.inventorySlots.inventorySlots.size()
+            || gui.inventorySlots.getSlot(source.slotNumber) != source
+            || player.inventory.getItemStack() != null
+            || PanelSettingsOverlay.isOpen(gui)
+            || ClientInputGuard.isPending(gui)
+            || !PlayerInventoryTransfers.ordinarySource(player, source)
+            || !PlayerInventoryTransfers.hasMatchingFilter(gui.inventorySlots, player, source.getStack())) return false;
+        PanelTransferRequest.scrollToFilter(
+            gui.inventorySlots,
+            InventoryLayout.of(player.inventory)
+                .revision(),
+            source.slotNumber,
+            amount);
+        return true;
+    }
+
+    static boolean refillOnWheel(GuiScreen screen, int x, int y, int wheel) {
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        if (wheel <= 0 || player == null
+            || !(screen instanceof GuiContainer gui)
+            || !(screen instanceof ContainerPanelAccess access)
+            || player.openContainer != gui.inventorySlots
+            || player.inventory.getItemStack() != null
+            || access.dynamicinventory$draggingItems()
+            || PanelSettingsOverlay.isOpen(gui)
+            || ClientInputGuard.isPending(gui)
+            || PackCompatibility.enabled() && PackClientCompatibility.neiDragging()) return false;
+        Slot slot = access.dynamicinventory$slotAt(x, y);
+        if (slot == null || slot.getHasStack() || PlayerInventoryTransfers.refillTemplate(player, slot) == null)
+            return false;
+        PanelTransferRequest.refillFilter(
+            gui.inventorySlots,
+            InventoryLayout.of(player.inventory)
+                .revision(),
+            slot.slotNumber,
+            NativeInventoryPanel.wheelSteps(wheel));
+        return true;
+    }
+
     public static void draw(Slot slot, int x, int y) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.thePlayer;
         if (player == null) return;
         boolean hard = InventorySlotLocks.locked(slot, player);
-        ItemStack type = hard ? null
-            : InventorySlotLocks.template(player, InventorySlotLocks.index(player.inventory, slot));
+        int index = InventorySlotLocks.index(player.inventory, slot);
+        ItemStack type = hard ? null : InventorySlotLocks.template(player, index);
         if (!hard && type == null) return;
         // A small gold padlock in the upper-left corner leaves the item count visible.
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT);
@@ -124,8 +174,19 @@ public final class SlotLockControls {
             GL11.glDisable(GL11.GL_LIGHTING);
             if (type != null) {
                 if (!slot.getHasStack()) {
-                    RenderHelper.enableGUIStandardItemLighting();
-                    GHOST_RENDERER.renderItemIntoGUI(mc.fontRenderer, mc.getTextureManager(), type, x, y);
+                    GL11.glPushMatrix();
+                    try {
+                        GL11.glColor4f(1, 1, 1, 1);
+                        RenderHelper.enableGUIStandardItemLighting();
+                        GHOST_RENDERER.renderItemAndEffectIntoGUI(
+                            mc.fontRenderer,
+                            mc.getTextureManager(),
+                            InventorySlotLocks.displayTemplate(player, index),
+                            x,
+                            y);
+                    } finally {
+                        GL11.glPopMatrix();
+                    }
                     GL11.glDisable(GL11.GL_LIGHTING);
                     GL11.glDisable(GL11.GL_DEPTH_TEST);
                     Gui.drawRect(x, y, x + 16, y + 16, 0x55333333);

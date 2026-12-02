@@ -8,10 +8,12 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -42,6 +44,7 @@ import appeng.util.Platform;
 import appeng.util.TerminalSettings;
 import appeng.util.item.AEItemStack;
 import baubles.api.BaublesApi;
+import cpw.mods.fml.common.registry.GameRegistry;
 import dev.gilbe.dynamicinventory.inventory.HotbarBanks;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 import dev.gilbe.dynamicinventory.network.AePinsChannel.Snapshot;
@@ -50,6 +53,8 @@ import dev.gilbe.dynamicinventory.network.AePinsChannel.WirelessStatus;
 
 /** A server session confined to one wireless item and the player's own pins. */
 public final class WirelessPinsFeed {
+
+    private static final Predicate<ItemStack> ANY_TERMINAL = stack -> true;
 
     private final EntityPlayerMP player;
     private final long epoch;
@@ -108,6 +113,42 @@ public final class WirelessPinsFeed {
 
     public static WirelessPinsFeed open(EntityPlayerMP player, long epoch, boolean background,
         Consumer<Snapshot> send) {
+        return open(player, epoch, background, send, ANY_TERMINAL);
+    }
+
+    static int refillFilter(EntityPlayerMP player, Slot target, ItemStack template, int amount) {
+        var craftingTerminal = GameRegistry.findItem("ae2wct", "wirelessCraftingTerminal");
+        var ultraTerminal = GameRegistry.findItem("ae2fc", "wireless_ultra_terminal");
+        if (craftingTerminal == null && ultraTerminal == null) return 0;
+        // Reuse the normal link and range checks without opening or depending on a Pins session.
+        var feed = open(
+            player,
+            0,
+            false,
+            ignored -> {},
+            stack -> stack.getItem() == craftingTerminal || stack.getItem() == ultraTerminal);
+        if (feed == null) return 0;
+        try {
+            ISecurityGrid security = feed.grid.getCache(ISecurityGrid.class);
+            if (!security.hasPermission(player, SecurityPermissions.EXTRACT) || !feed.typeEnabled(
+                AEItemStack.create(template)
+                    .getStackType()))
+                return 0;
+            return PinnedItemTransfer.refillFromMonitor(
+                player,
+                target,
+                template,
+                amount,
+                feed.wireless,
+                feed.wireless.getItemInventory(),
+                new PlayerSource(player, feed.wireless));
+        } finally {
+            feed.close();
+        }
+    }
+
+    private static WirelessPinsFeed open(EntityPlayerMP player, long epoch, boolean background, Consumer<Snapshot> send,
+        Predicate<ItemStack> eligible) {
         if (player.isDead) {
             send.accept(Snapshot.unavailable(epoch, WirelessStatus.RETRYING));
             return null;
@@ -115,7 +156,7 @@ public final class WirelessPinsFeed {
         var registry = AEApi.instance()
             .registries()
             .wireless();
-        Terminal held = linkedTerminal(registry, player.inventory, player.inventory.currentItem, false);
+        Terminal held = linkedTerminal(registry, player.inventory, player.inventory.currentItem, false, eligible);
         if (held != null) {
             WirelessPinsFeed feed = new WirelessPinsFeed(player, epoch, held, background);
             WirelessStatus failure = feed.networkStatus();
@@ -133,7 +174,7 @@ public final class WirelessPinsFeed {
             boolean worn = i >= shape.mainSlots();
             int slot = worn ? i - shape.mainSlots() : shape.rawIndex(i);
             if (!worn && HotbarBanks.isReserved(player.inventory, slot)) continue;
-            Terminal terminal = linkedTerminal(registry, worn ? baubles : player.inventory, slot, worn);
+            Terminal terminal = linkedTerminal(registry, worn ? baubles : player.inventory, slot, worn, eligible);
             if (terminal == null || available != null && available.link.equals(terminal.link)) continue;
             WirelessPinsFeed candidate = new WirelessPinsFeed(player, epoch, terminal, background);
             WirelessStatus status = candidate.networkStatus();
@@ -151,10 +192,10 @@ public final class WirelessPinsFeed {
         return available;
     }
 
-    private static Terminal linkedTerminal(IWirelessTermRegistry registry, IInventory inventory, int slot,
-        boolean worn) {
+    private static Terminal linkedTerminal(IWirelessTermRegistry registry, IInventory inventory, int slot, boolean worn,
+        Predicate<ItemStack> eligible) {
         ItemStack stack = inventory.getStackInSlot(slot);
-        if (stack == null) return null;
+        if (stack == null || !eligible.test(stack)) return null;
         IWirelessTermHandler handler = registry.getWirelessTerminalHandler(stack);
         if (handler == null) return null;
         String link = handler.getEncryptionKey(stack);
@@ -192,7 +233,8 @@ public final class WirelessPinsFeed {
                     .wireless(),
                 player.inventory,
                 player.inventory.currentItem,
-                false) != null)
+                false,
+                ANY_TERMINAL) != null)
             return WirelessStatus.RETRYING;
         return networkStatus();
     }

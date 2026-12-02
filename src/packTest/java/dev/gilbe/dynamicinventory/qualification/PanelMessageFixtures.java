@@ -2,10 +2,13 @@ package dev.gilbe.dynamicinventory.qualification;
 
 import java.lang.reflect.Field;
 
+import net.minecraft.nbt.NBTTagCompound;
+
 import dev.gilbe.dynamicinventory.inventory.HotbarBanks;
 import dev.gilbe.dynamicinventory.inventory.InventoryShape;
 import dev.gilbe.dynamicinventory.network.HotbarRequest;
 import dev.gilbe.dynamicinventory.network.HotbarSwapReply;
+import dev.gilbe.dynamicinventory.network.InventoryLockSync;
 import dev.gilbe.dynamicinventory.network.PanelTransferRequest;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -17,6 +20,77 @@ public final class PanelMessageFixtures {
 
     public static void main(String[] args) throws Exception {
         int checks = 0;
+        for (int amount : new int[] { -1, 0, 1, 64, 65 }) {
+            PanelTransferRequest request = new PanelTransferRequest();
+            request.fromBytes(
+                Unpooled.buffer()
+                    .writeInt(4)
+                    .writeLong(17)
+                    .writeInt(9)
+                    .writeInt(0)
+                    .writeInt(amount));
+            check(number(request, "source") == (amount > 0 && amount <= 64 ? 9 : -1), "filter scroll amount bounds");
+            checks++;
+        }
+        for (int malformed : new int[] { 0, 1, 2 }) {
+            ByteBuf packet = Unpooled.buffer()
+                .writeInt(4)
+                .writeLong(17)
+                .writeInt(9)
+                .writeInt(-2)
+                .writeInt(malformed == 1 ? 1 : 0);
+            if (malformed == 2) packet.writeByte(0);
+            PanelTransferRequest request = new PanelTransferRequest();
+            request.fromBytes(packet);
+            check(
+                number(request, "source") == (malformed == 0 ? 9 : -1),
+                "matching machine request has no destination payload");
+            checks++;
+        }
+        for (int amount : new int[] { 0, 1, 64, 65 }) {
+            for (boolean trailing : new boolean[] { false, true }) {
+                ByteBuf packet = Unpooled.buffer()
+                    .writeInt(4)
+                    .writeLong(17)
+                    .writeInt(9)
+                    .writeInt(-3)
+                    .writeInt(amount);
+                if (trailing) packet.writeByte(0);
+                PanelTransferRequest request = new PanelTransferRequest();
+                request.fromBytes(packet);
+                boolean valid = !trailing && amount > 0 && amount <= 64;
+                check(number(request, "source") == (valid ? 9 : -1), "Bounded ghost refill request");
+                if (valid) {
+                    ByteBuf encoded = Unpooled.buffer();
+                    request.toBytes(encoded);
+                    check(encoded.getInt(16) == -3 && encoded.getInt(20) == amount, "Refill command round trip");
+                }
+                checks++;
+            }
+        }
+        InventoryLockSync snapshot = new InventoryLockSync();
+        Field locks = InventoryLockSync.class.getDeclaredField("locks");
+        Field types = InventoryLockSync.class.getDeclaredField("types");
+        Field display = InventoryLockSync.class.getDeclaredField("samples");
+        locks.setAccessible(true);
+        types.setAccessible(true);
+        display.setAccessible(true);
+        locks.set(snapshot, new int[] { 0 });
+        types.set(snapshot, new int[] { 40, 25, 1 });
+        NBTTagCompound samples = new NBTTagCompound();
+        NBTTagCompound item = new NBTTagCompound();
+        item.setInteger("damage", 1);
+        item.setString("model", "NBT-backed ghost");
+        samples.setTag("40", item);
+        display.set(snapshot, samples);
+        ByteBuf encodedLocks = Unpooled.buffer();
+        snapshot.toBytes(encodedLocks);
+        InventoryLockSync decoded = new InventoryLockSync();
+        decoded.fromBytes(encodedLocks);
+        check(
+            samples.equals(display.get(decoded)) && ((int[]) types.get(decoded))[0] == 40,
+            "Lock packets carry a separate NBT display sample");
+        checks++;
         for (int length = 0; length <= 24; length++) {
             if (length == 16) continue;
             HotbarRequest request = new HotbarRequest();

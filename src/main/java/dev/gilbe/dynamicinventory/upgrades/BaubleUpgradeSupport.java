@@ -58,13 +58,18 @@ class BaubleUpgradeSupport extends Item implements IBauble {
     }
 
     static boolean isWearing(EntityPlayer player) {
+        return highestTier(player) >= 0;
+    }
+
+    static int highestTier(EntityPlayer player) {
         IInventory equipment = BaublesApi.getBaubles(player);
-        if (equipment == null) return false;
-        for (int i = 0; i < equipment.getSizeInventory(); i++) {
+        int highest = -1;
+        if (equipment != null) for (int i = 0; i < equipment.getSizeInventory(); i++) {
             ItemStack stack = equipment.getStackInSlot(i);
-            if (stack != null && stack.stackSize > 0 && stack.getItem() instanceof BaubleUpgradeSupport) return true;
+            if (stack != null && stack.stackSize > 0 && stack.getItem() instanceof BaubleUpgradeSupport belt)
+                highest = Math.max(highest, belt.tier);
         }
-        return false;
+        return highest;
     }
 
     @Override

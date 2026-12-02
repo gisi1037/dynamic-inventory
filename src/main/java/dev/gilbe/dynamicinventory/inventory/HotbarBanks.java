@@ -205,8 +205,9 @@ public final class HotbarBanks {
         for (int i = 0; i < 9; i++) {
             int logical = 9 + reserved[selected * 9 + i];
             int bank = shape.rawIndex(logical);
-            if (!ignoreLocks && (InventorySlotLocks.locked(player.inventory, i)
-                || InventorySlotLocks.locked(player.inventory, bank))) continue;
+            if (!ignoreLocks && (InventorySlotLocks.contains(player, i) || InventorySlotLocks.contains(player, logical)
+                || InventorySlotLocks.template(player, i) != null
+                || InventorySlotLocks.template(player, logical) != null)) continue;
             if (!InventorySlotLocks.permits(player, i, stacks[bank])
                 || !InventorySlotLocks.permits(player, logical, stacks[i])) continue;
             ItemStack previous = stacks[i];

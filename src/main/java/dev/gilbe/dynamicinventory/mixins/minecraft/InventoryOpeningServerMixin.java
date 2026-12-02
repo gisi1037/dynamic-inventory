@@ -104,6 +104,11 @@ public abstract class InventoryOpeningServerMixin implements ServerGateAccess {
             ci.cancel();
             return;
         }
+        if (dev.gilbe.dynamicinventory.network.FluidSlotSync.REQUEST.equals(channel)) {
+            dev.gilbe.dynamicinventory.network.FluidSlotSync.apply(playerEntity, packet.func_149558_e());
+            ci.cancel();
+            return;
+        }
         if (InventoryLockSync.REQUEST.equals(channel)) {
             byte[] payload = packet.func_149558_e();
             if (!InventoryLockSync.refresh(playerEntity, payload)

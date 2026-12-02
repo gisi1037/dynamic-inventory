@@ -114,6 +114,9 @@ def station(group,name,block,meta=0,kind=None,details='Right-click UI'):
         te=base_te('blockConduitBundleTileEntity',x,4,z,nbtVersion=T.Short(1),facadeId=T.String('null'),facadeMeta=T.Int(0),conduits=T.List[T.Compound]([
             T.Compound({'conduitType':T.String('crazypants.enderio.conduit.item.ItemConduit'),'conduit':T.Compound({'connections':T.IntArray([]),'externalConnections':T.IntArray([3]),'metaData':T.Short(0)})})]))
         stage_block('minecraft:chest',x,4,z+1,0,base_te('Chest',x,4,z+1,Items=T.List[T.Compound]([])))
+    if enabled and kind=='buffer':
+        # Offline block placement skips the item callback that normally sets the buffer variant.
+        te=base_te('blockBufferTileEntity',x,4,z,hasInv=T.Byte(meta!=1),hasPower=T.Byte(meta!=0),creative=T.Byte(meta==3))
     if enabled: stage_block(block,x,4,z,meta,te)
     sign(x,z-2,[group,name,details if enabled else 'Pack disabled','UI test batch'])
     labels.append(dict(group=group,name=name,block=block,meta=meta,enabled=enabled,x=x,y=4,z=z,details=details))
@@ -130,7 +133,7 @@ eio=[('Alloy Smelter','AlloySmelter'),('SAG Mill','SagMill'),('Painter','Painter
 for name,suffix in eio: station('Ender IO',name,'EnderIO:block'+suffix)
 for i,name in enumerate(['Simple Cap Bank','Capacitor Bank','Vibrant Cap Bank','Creative Cap']): station('Ender IO',name,'EnderIO:blockCapBank',i)
 for i,name in enumerate(['Fluid Tank','Pressurized Tank']): station('Ender IO',name,'EnderIO:blockTank',i)
-for i,name in enumerate(['Item Buffer','Omni Buffer']): station('Ender IO',name,'EnderIO:blockBuffer',i)
+for meta,name in [(0,'Item Buffer'),(2,'Omni Buffer')]: station('Ender IO',name,'EnderIO:blockBuffer',meta,kind='buffer')
 station('Ender IO','Conduit Config','EnderIO:blockConduitBundle',kind='conduit',details='Wrench: chest')
 for name,suffix in [('Power Monitor','PowerMonitor'),('XP Obelisk','ExperienceObelisk'),('Hypercube','HyperCube'),('Ender IO','EnderIo')]:
     station('Ender IO',name,'EnderIO:block'+suffix,details='Native controls')
@@ -145,6 +148,7 @@ for meta,name in [(12,'Energy Node'),(13,'Hyper Energy')]: station('Extra Utilit
 names=['Survivalist','Furnace','Lava','Ender','Redstone','Culinary','Potions','Solar','TNT','Pink','Overclocked','Nether Star']
 for tier,block in [('1x','generator'),('8x','generator.8'),('64x','generator.64')]:
     for meta,name in enumerate(names): station('Extra Utilities',name+' '+tier,'ExtraUtilities:'+block,meta)
+for meta,name in [(1,'Power Buffer'),(3,'Creative Buffer')]: station('Ender IO',name,'EnderIO:blockBuffer',meta,kind='buffer')
 
 supply_names=['EnderIO:itemYetaWrench','EnderIO:itemConduitProbe','EnderIO:itemBasicFilterUpgrade','EnderIO:itemBigFilterUpgrade','EnderIO:itemExistingItemFilter','EnderIO:itemLimitedItemFilter','EnderIO:itemModItemFilter','EnderIO:itemPowerItemFilter','EnderIO:itemItemConduit','EnderIO:itemPowerConduit','EnderIO:itemLiquidConduit','EnderIO:itemRedstoneConduit','ExtraUtilities:nodeUpgrade','ExtraUtilities:golden_bag']
 supplies=[]; disabled_supplies=[]

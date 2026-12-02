@@ -1,7 +1,5 @@
 package dev.gilbe.dynamicinventory.compat;
 
-import cpw.mods.fml.common.Loader;
-
 /** Built-in integrations use the same registration contract available to other mods. */
 public final class BuiltinInventoryUiAdapters {
 
@@ -12,10 +10,11 @@ public final class BuiltinInventoryUiAdapters {
         if (!PackCompatibility.enabled()) return;
         // Optional mods must not contribute adapters (or trigger API class loading)
         // when absent. Keep version checks and the opening handshake separate.
-        if (Loader.isModLoaded("TConstruct")) TinkersConstructCompatibility.registerInventoryAdapters();
-        if (Loader.isModLoaded("GalacticraftCore")) GalacticraftCompatibility.registerInventoryAdapters();
-        if (Loader.isModLoaded("IronChest")) IronChestCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("TConstruct")) TinkersConstructCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("GalacticraftCore")) GalacticraftCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("IronChest")) IronChestCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("Forestry")) ForestryCompatibility.registerInventoryAdapters();
+        if (GendustryCompatibility.supportedVersion()) GendustryCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("Railcraft")) RailcraftCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.profileVersion("appliedenergistics2", "Applied-Energistics-2-Unofficial")) {
             AppliedEnergisticsCompatibility.registerInventoryAdapters();
@@ -24,15 +23,15 @@ public final class BuiltinInventoryUiAdapters {
             if (ThaumicEnergisticsCompatibility.supportedVersion())
                 ThaumicEnergisticsCompatibility.registerInventoryAdapters();
         }
-        if (Loader.isModLoaded("etfuturum")) EtFuturumCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("etfuturum")) EtFuturumCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("EnderIO")
             && OptionalInventoryAdapters.reviewedVersion("endercore")) EnderIoCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("ExtraUtilities"))
             ExtraUtilitiesCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("DraconicEvolution"))
             DraconicEvolutionCompatibility.registerInventoryAdapters();
-        if (Loader.isModLoaded("avaritiaddons")) AvaritiaddonsCompatibility.registerInventoryAdapters();
-        if (Loader.isModLoaded("dreamcraft")) DreamcraftCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("avaritiaddons")) AvaritiaddonsCompatibility.registerInventoryAdapters();
+        if (PackCompatibility.supports("dreamcraft")) DreamcraftCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("alchgrate"))
             AlchemicalGrateCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("Avaritia")) AvaritiaCompatibility.registerInventoryAdapters();

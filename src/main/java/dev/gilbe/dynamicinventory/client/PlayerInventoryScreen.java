@@ -64,6 +64,11 @@ public final class PlayerInventoryScreen extends InventoryEffectRenderer {
     private GuiButton baublesButton;
     private GuiButton nutritionButton;
 
+    public static void receiveFluidSlots(net.minecraft.network.INetHandler connection,
+        net.minecraft.nbt.NBTTagCompound contents) {
+        FluidSlotsView.receive(connection, contents);
+    }
+
     public PlayerInventoryScreen(EntityPlayer player) {
         super(player.inventoryContainer);
         ownerInventory = player.inventory;
@@ -558,6 +563,11 @@ public final class PlayerInventoryScreen extends InventoryEffectRenderer {
 
     @Override
     public void handleMouseInput() {
+        if (!settingsOpen && SlotLockControls.refillOnWheel(
+            this,
+            Mouse.getEventX() * width / mc.displayWidth,
+            height - Mouse.getEventY() * height / mc.displayHeight - 1,
+            Mouse.getEventDWheel())) return;
         super.handleMouseInput();
         if (settingsOpen || field_147007_t) return;
         int wheel = Mouse.getEventDWheel();

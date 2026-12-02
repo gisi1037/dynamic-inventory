@@ -9,6 +9,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
@@ -16,6 +17,7 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
+import cpw.mods.fml.common.Loader;
 import dev.gilbe.dynamicinventory.api.InventoryUi;
 import dev.gilbe.dynamicinventory.api.NativeUiLayout;
 import dev.gilbe.dynamicinventory.api.client.NativeUiAnchors;
@@ -30,25 +32,37 @@ import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsMovingButtons;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsSidePanels;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsWidgets;
 import dev.gilbe.dynamicinventory.compat.enderio.ConduitLayout;
+import dev.gilbe.dynamicinventory.compat.mui2.Mui2OverlayPopups;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 
 /** Decorates the native GUI in place: its class, container, packets and header rendering survive. */
 public final class NativeInventoryPanel extends Gui {
+
+    static int wheelSteps(int wheel) {
+        return Loader.isModLoaded("lwjgl3ify") ? wheel : Integer.signum(wheel) * (1 + (Math.abs(wheel) - 1) / 120);
+    }
 
     /** One visible storage row, the hotbar and their surrounding padding. */
     public static int minimumPanelHeight() {
         return 18 + 42;
     }
 
-    public static boolean handleWheel(net.minecraft.client.gui.GuiScreen screen) {
-        if (screen instanceof GuiContainer gui && HotbarBankPanel.wheel(gui)) return true;
+    static boolean popupCovers(GuiScreen screen, int x, int y) {
+        return PackCompatibility.supports("modularui2") && Mui2OverlayPopups.covers(screen, x, y);
+    }
+
+    public static boolean handleWheel(GuiScreen screen) {
         if (!(screen instanceof ContainerPanelAccess) || org.lwjgl.input.Mouse.getEventDWheel() == 0) return false;
-        DetachedChestPanel floating = DetachedChestPanel.of(screen);
         Minecraft client = Minecraft.getMinecraft();
         int px = org.lwjgl.input.Mouse.getEventX() * screen.width / client.displayWidth;
         int py = screen.height - org.lwjgl.input.Mouse.getEventY() * screen.height / client.displayHeight - 1;
-        NativeInventoryPanel panel = ((ContainerPanelAccess) screen).dynamicinventory$panel();
+        if (popupCovers(screen, px, py)) return false;
+        if (SlotLockControls.refillOnWheel(screen, px, py, org.lwjgl.input.Mouse.getEventDWheel())) return true;
         int direction = org.lwjgl.input.Mouse.getEventDWheel() < 0 ? 1 : -1;
+        if (FluidSlotsView.wheel(screen, px, py, direction)) return true;
+        if (screen instanceof GuiContainer gui && HotbarBankPanel.wheel(gui)) return true;
+        DetachedChestPanel floating = DetachedChestPanel.of(screen);
+        NativeInventoryPanel panel = ((ContainerPanelAccess) screen).dynamicinventory$panel();
         if (panel != null && panel.scrollAeToolbox(px, py, direction)) return true;
         if (floating != null && floating.detached()) {
             if (PackCompatibility.enabled() && PackClientCompatibility.usesItemWheelTransfer((GuiContainer) screen)
@@ -56,41 +70,41 @@ public final class NativeInventoryPanel extends Gui {
             return floating.scrollAt(px, py, org.lwjgl.input.Mouse.getEventDWheel() < 0 ? 1 : -1);
         }
         if (panel == null || panel.maxScroll() == 0) return false;
-        int x = org.lwjgl.input.Mouse.getEventX() * screen.width / client.displayWidth;
-        int y = screen.height - org.lwjgl.input.Mouse.getEventY() * screen.height / client.displayHeight - 1;
-        if (!panel.inPanel(x, y)) return false;
+        if (!panel.inPanel(px, py)) return false;
         // NEI transfers items from the hovered slot in its own input dispatcher. Cancelling here
         // would swallow that transfer. Empty cells and the scrollbar still scroll our viewport.
         if (PackCompatibility.enabled() && PackClientCompatibility.usesItemWheelTransfer(panel.gui)
-            && panel.hasItemAt(x, y)) return false;
-        panel.scroll(org.lwjgl.input.Mouse.getEventDWheel() < 0 ? 1 : -1);
+            && panel.hasItemAt(px, py)) return false;
+        panel.scroll(direction);
         return true;
     }
 
     /** Before NEI/native dispatch, consume only this panel's own chrome gesture. */
-    public static boolean handlePointer(net.minecraft.client.gui.GuiScreen screen) {
+    public static boolean handlePointer(GuiScreen screen) {
         if (!(screen instanceof ContainerPanelAccess)) return false;
         DetachedChestPanel panel = DetachedChestPanel.of(screen);
         Minecraft client = Minecraft.getMinecraft();
         int x = org.lwjgl.input.Mouse.getEventX() * screen.width / client.displayWidth;
         int y = screen.height - org.lwjgl.input.Mouse.getEventY() * screen.height / client.displayHeight - 1;
+        int button = org.lwjgl.input.Mouse.getEventButton();
+        boolean down = org.lwjgl.input.Mouse.getEventButtonState();
+        if (FluidSlotsView.pointer(screen, x, y, button, down)) return true;
+        if (popupCovers(screen, x, y)) {
+            // Finish any gesture that began outside the popup without consuming the native release.
+            if (button == 0 && !down) {
+                if (PackCompatibility.aePinnedPanel()) AePinnedPanel.mouse(screen, x, y, button, false);
+                if (screen instanceof GuiContainer gui) HotbarBankPanel.pointer(gui, x, y, button, false);
+                if (panel != null) panel.pointer(x, y, button, false);
+            }
+            return false;
+        }
         NativeInventoryPanel nativePanel = ((ContainerPanelAccess) screen).dynamicinventory$panel();
-        if (nativePanel != null && nativePanel
-            .pointerAePanels(x, y, org.lwjgl.input.Mouse.getEventButton(), org.lwjgl.input.Mouse.getEventButtonState()))
+        if (nativePanel != null && nativePanel.pointerAePanels(x, y, button, down)) return true;
+        if (PackCompatibility.aePinnedPanel() && AePinnedPanel.mouse(screen, x, y, button, down)) return true;
+        if (screen instanceof PlayerInventoryScreen player && player.playerSectionPointer(x, y, button, down))
             return true;
-        if (PackCompatibility.aePinnedPanel() && AePinnedPanel
-            .mouse(screen, x, y, org.lwjgl.input.Mouse.getEventButton(), org.lwjgl.input.Mouse.getEventButtonState()))
-            return true;
-        if (screen instanceof PlayerInventoryScreen player && player.playerSectionPointer(
-            x,
-            y,
-            org.lwjgl.input.Mouse.getEventButton(),
-            org.lwjgl.input.Mouse.getEventButtonState())) return true;
-        if (screen instanceof GuiContainer gui && HotbarBankPanel
-            .pointer(gui, x, y, org.lwjgl.input.Mouse.getEventButton(), org.lwjgl.input.Mouse.getEventButtonState()))
-            return true;
-        return panel != null
-            && panel.pointer(x, y, org.lwjgl.input.Mouse.getEventButton(), org.lwjgl.input.Mouse.getEventButtonState());
+        if (screen instanceof GuiContainer gui && HotbarBankPanel.pointer(gui, x, y, button, down)) return true;
+        return panel != null && panel.pointer(x, y, button, down);
     }
 
     private boolean hasItemAt(int x, int y) {

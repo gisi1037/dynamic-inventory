@@ -42,14 +42,18 @@ public final class AppliedEnergisticsSidePanelFixtures {
     private static void checkThaumicEnergisticsBackgrounds() {
         String assembler = ThaumicEnergisticsCompatibility.ASSEMBLER;
         check(
-            AppliedEnergisticsBackground.mainSheetWidth(assembler, 283) == 234,
-            "Assembler main frame excludes the advanced toolbox");
+            AppliedEnergisticsBackground.mainSheetWidth(assembler, 283) == 176,
+            "Assembler main frame excludes the equipment and toolbox");
         int[] split = AppliedEnergisticsBackground.clip(assembler, 10, 20, 283, 233, 111, 4, 10, 20, 0, 0, 176, 233);
-        check(Arrays.equals(split, new int[] { 14, 24, 4, 4, 172, 107 }), "Assembler retains the seam at x=176");
+        check(Arrays.equals(split, new int[] { 14, 24, 4, 4, 166, 107 }), "Assembler trims the old right divider");
         int[] regular = AppliedEnergisticsBackground.clip(assembler, 10, 20, 247, 197, 111, 4, 10, 20, 0, 0, 247, 197);
-        check(
-            Arrays.equals(regular, new int[] { 14, 24, 4, 4, 226, 107 }),
-            "Assembler crops the regular toolbox sheet");
+        check(Arrays.equals(regular, split), "The standard tool draws the same crop from a single wide sheet");
+        int[] equipment = AppliedEnergisticsBackground
+            .clip(assembler, 10, 20, 234, 197, 111, 4, 186, 20, 176, 0, 58, 104);
+        check(Arrays.equals(equipment, new int[] { 186, 20, 176, 0, 0, 0 }), "Suppress the old equipment strip");
+        int[] toolbox = AppliedEnergisticsBackground
+            .clip(assembler, 10, 20, 283, 233, 111, 4, 189, 149, 0, 0, 104, 104);
+        check(Arrays.equals(toolbox, new int[] { 189, 149, 0, 0, 0, 0 }), "Suppress the old advanced toolbox frame");
 
         String terminal = ThaumicEnergisticsCompatibility.ARCANE_TERMINAL;
         check(AppliedEnergisticsBackground.isTerminal(terminal), "Arcane Crafting Terminal uses the AE2 viewport");

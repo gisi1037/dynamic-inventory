@@ -27,7 +27,9 @@ $cases=@(
     @('daily-2026-10-19','2.9.0-nightly-2026-10-19','1.8.17','true','true'),
     @('daily-2026-10-27-803','daily-2026-10-27+803','1.8.17','true','true'),
     @('gtnh-2.9.0','2.9.0','1.8.18','true','true'),
-    @('gtnh-2.9.1','2.9.1','1.8.18','true','true'))
+    @('gtnh-2.9.1','2.9.1','1.8.18','true','true'),
+    @('gtnh-2.9.2','2.9.2','1.8.18','true','true'),
+    @('daily-development','2.9.2','1.8.18','true','true'))
 foreach($case in $cases){
     & $runtime.Java "-Ddynamicinventory.profile=$($case[0])" -cp $classes `
         dev.gilbe.dynamicinventory.qualification.IntegrationProfileFixtures @case
@@ -68,8 +70,18 @@ public final class Loader {
     public Map<String, ModContainer> getIndexedModList() { return mods; }
 }
 '@ | Set-Content (Join-Path $guardStubs 'Loader.java')
+$logStub=Join-Path $guardClasses 'src/DynamicInventory.java'
+@'
+package dev.gilbe.dynamicinventory;
+public final class DynamicInventory {
+    public static final Logger LOG = new Logger();
+    public static final class Logger {
+        public void warn(String message, Object... parameters) {}
+    }
+}
+'@ | Set-Content $logStub
 & (Join-Path $bin 'javac.exe') --release 8 -Xlint:-options -d $guardClasses `
-    (Join-Path $guardStubs 'ModContainer.java') (Join-Path $guardStubs 'Loader.java') `
+    (Join-Path $guardStubs 'ModContainer.java') (Join-Path $guardStubs 'Loader.java') $logStub `
     src/main/java/dev/gilbe/dynamicinventory/compat/IntegrationProfile.java `
     src/main/java/dev/gilbe/dynamicinventory/compat/PackCompatibility.java `
     src/packTest/java/dev/gilbe/dynamicinventory/qualification/PackCompatibilityFixtures.java
@@ -85,6 +97,11 @@ foreach($case in $guardCases){
     & $runtime.Java "-Ddynamicinventory.profile=$($case[0])" -cp $guardClasses `
         dev.gilbe.dynamicinventory.qualification.PackCompatibilityFixtures $case[1] $case[2] $case[3] $case[4] $case[5]
     if($LASTEXITCODE -ne 0){throw "Optional pack-version checks failed: $($case[0])"}
+}
+foreach($profile in @('gtnh-2.9.2','daily-development')){
+    & $runtime.Java "-Ddynamicinventory.profile=$profile" -cp $guardClasses `
+        dev.gilbe.dynamicinventory.qualification.PackCompatibilityFixtures
+    if($LASTEXITCODE -ne 0){throw "Rolling bridge checks failed: $profile"}
 }
 $networkAssertions=0
 if($LaunchManifest){

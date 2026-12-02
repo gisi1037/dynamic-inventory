@@ -1,6 +1,7 @@
 package dev.gilbe.dynamicinventory.qualification;
 
 import java.lang.reflect.Proxy;
+import java.util.Collections;
 import java.util.Map;
 
 import cpw.mods.fml.common.Loader;
@@ -18,6 +19,11 @@ public final class PackCompatibilityFixtures {
         add(mods, "Baubles", "Baubles-Expanded");
         add(mods, "NotEnoughItems", "NotEnoughItems");
         add(mods, "bogosorter", "InventoryBogoSorter");
+        if (IntegrationProfile.selected()
+            .skipsUnreviewedIntegrations()) {
+            rollingBridges(mods);
+            return;
+        }
         // All optional mods absent: a pack profile still starts.
         PackCompatibility.verifyVersions();
         checkOptional(mods, "avaritiaddons", "Avaritiaddons", args[0]);
@@ -51,6 +57,41 @@ public final class PackCompatibilityFixtures {
         System.out.println(
             "PASS: 25 optional pack-version checks for " + IntegrationProfile.selected()
                 .profileName());
+    }
+
+    private static void rollingBridges(Map<String, ModContainer> mods) {
+        add(mods, "CodeChickenCore", "CodeChickenCore");
+        add(mods, "modularui2", "ModularUI2");
+        mods.put("TConstruct", container("next-build"));
+        PackCompatibility.verifyVersions();
+        if (PackCompatibility.supports("TConstruct") || !PackCompatibility.supports("modularui2")
+            || !PackCompatibility.nei()
+            || !PackCompatibility.bogo()) throw new AssertionError("One drifted integration changed another bridge");
+        mods.put("NotEnoughItems", container("next-build"));
+        mods.put("modularui2", container("next-build"));
+        mods.put("bogosorter", container("next-build"));
+        PackCompatibility.verifyVersions();
+        if (PackCompatibility.nei() || PackCompatibility.supports("modularui2")
+            || PackCompatibility.bogo()
+            || !PackCompatibility.acceptsBogo(Collections.singletonMap("bogosorter", "next-build"))
+            || PackCompatibility.acceptsBogo(
+                Collections.singletonMap(
+                    "bogosorter",
+                    IntegrationProfile.selected()
+                        .version("InventoryBogoSorter"))))
+            throw new AssertionError("Unreviewed bridges or a different remote sorting mode were accepted");
+        mods.put("OpenBlocks", container("next-build"));
+        expectRejected(
+            "OpenBlocks",
+            IntegrationProfile.selected()
+                .version("OpenBlocks"));
+        mods.remove("OpenBlocks");
+        mods.remove("Baubles");
+        expectRejected(
+            "Baubles",
+            IntegrationProfile.selected()
+                .version("Baubles-Expanded"));
+        System.out.println("PASS isolated optional drift and protected saved inventory contracts");
     }
 
     private static void checkOptional(Map<String, ModContainer> mods, String id, String project, String expected) {

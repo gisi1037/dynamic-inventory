@@ -46,26 +46,28 @@ public final class PackClientCompatibility {
 
     /** NEI temporarily installs its empty recipe container while retaining this exact native host. */
     public static boolean isRecipeDetour(EntityPlayer player, Container host) {
-        return Minecraft.getMinecraft().currentScreen instanceof GuiRecipe<?>recipe && recipe.firstGui != null
+        return PackCompatibility.nei() && Minecraft.getMinecraft().currentScreen instanceof GuiRecipe<?>recipe
+            && recipe.firstGui != null
             && recipe.firstGui.inventorySlots == host
             && player.openContainer == recipe.inventorySlots;
     }
 
     public static boolean isRecipePlaceholder(EntityPlayer player) {
-        return Minecraft.getMinecraft().currentScreen instanceof GuiRecipe<?>recipe
+        return PackCompatibility.nei() && Minecraft.getMinecraft().currentScreen instanceof GuiRecipe<?>recipe
             && player.openContainer == recipe.inventorySlots;
     }
 
     /** Mirror NEI's wheel-transfer eligibility; NEI retains ownership of the actual transfer. */
     public static boolean usesItemWheelTransfer(GuiContainer gui) {
-        return NEIClientConfig.isEnabled() && NEIClientConfig.isMouseScrollTransferEnabled()
+        return PackCompatibility.nei() && NEIClientConfig.isEnabled()
+            && NEIClientConfig.isMouseScrollTransferEnabled()
             && !GuiInfo.hasCustomSlots(gui)
             && !(gui.inventorySlots instanceof EmptyContainer);
     }
 
     /** Positive amounts move items away from the hovered slot. */
     public static int pinsTransferAmount(int steps, boolean destinationAbove) {
-        if (NEIClientConfig.isMouseScrollTransferEnabled()) {
+        if (PackCompatibility.nei() && NEIClientConfig.isMouseScrollTransferEnabled()) {
             int direction = NEIClientConfig.shouldInvertMouseScrollTransfer() ? -1 : 1;
             return NEIClientConfig.isEnabled() ? steps * direction : 0;
         }
@@ -103,7 +105,7 @@ public final class PackClientCompatibility {
     }
 
     public static void initialize() {
-        IBogoSortAPI.getInstance()
+        if (PackCompatibility.bogo()) IBogoSortAPI.getInstance()
             .addPlayerSortButtonPosition(net.minecraft.inventory.ContainerPlayer.class, (group, position) -> {
                 if (Minecraft.getMinecraft().currentScreen instanceof PlayerInventoryScreen screen) {
                     position.setTopLeft();
@@ -115,6 +117,7 @@ public final class PackClientCompatibility {
                     IPosSetter.TOP_RIGHT_HORIZONTAL.setButtonPos(group, position);
                 }
             });
+        if (!PackCompatibility.nei()) return;
         API.registerGuiOverlay(PlayerInventoryScreen.class, "crafting2x2", stacks -> {
             int offset = Minecraft.getMinecraft().currentScreen instanceof PlayerInventoryScreen screen
                 ? screen.craftingOffsetX()
@@ -157,10 +160,10 @@ public final class PackClientCompatibility {
     }
 
     public static boolean neiDragging() {
-        return codechicken.nei.ItemPanels.itemPanel.draggedStack != null
+        return PackCompatibility.nei() && (codechicken.nei.ItemPanels.itemPanel.draggedStack != null
             || codechicken.nei.ItemPanels.bookmarkPanel.draggedStack != null
             || codechicken.nei.ItemPanels.itemPanel.mouseDownSlot >= 0
-            || codechicken.nei.ItemPanels.bookmarkPanel.mouseDownSlot >= 0;
+            || codechicken.nei.ItemPanels.bookmarkPanel.mouseDownSlot >= 0);
     }
 
     public static GuiButton baublesButton(int x, int y) {
@@ -196,6 +199,7 @@ public final class PackClientCompatibility {
 
     /** Re-anchor each native inventory's own button pair after an editor moves its slots. */
     public static void positionMovedNativeSortButtons(List<GuiButton> buttons, int left, int top) {
+        if (!PackCompatibility.bogo()) return;
         java.util.Map<SlotGroup, ButtonHandler.SortButton[]> pairs = new java.util.IdentityHashMap<>();
         for (GuiButton button : buttons) {
             if (!(button instanceof ButtonHandler.SortButton nativeButton) || !(button instanceof NativeSortButton))
@@ -226,6 +230,7 @@ public final class PackClientCompatibility {
 
     private static void positionSortButtons(List<GuiButton> buttons, int left, int top, int x, int y, boolean enabled,
         boolean player) {
+        if (!PackCompatibility.bogo() || !player && !PackCompatibility.supports("TConstruct")) return;
         ButtonHandler.SortButton sort = null;
         ButtonHandler.SortButton settings = null;
         SlotGroup selected = null;

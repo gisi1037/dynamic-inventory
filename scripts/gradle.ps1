@@ -43,11 +43,11 @@ try {
     & .\gradlew.bat @GradleArguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($GradleArguments -contains 'build' -and $deploymentBuild) {
-        $artifactManifest = if ($GradleArguments -contains '-PinventoryProfile=gtnh-2.9.1' -or
-            $GradleArguments -contains 'inventoryProfile=gtnh-2.9.1') {
-            'build/hosted-inventory-artifact-2.9.1.txt'
-        } else {
-            'build/hosted-inventory-artifact.txt'
+        $profileArgument = $GradleArguments | Where-Object { $_ -match '^(?:-P)?inventoryProfile=' } | Select-Object -Last 1
+        $artifactManifest = switch -Regex ($profileArgument) {
+            '=(?:gtnh-)(2\.9\.[12])$' { "build/hosted-inventory-artifact-$($Matches[1]).txt" }
+            '=daily-development$' { 'build/hosted-inventory-artifact-daily-development.txt' }
+            default { 'build/hosted-inventory-artifact.txt' }
         }
         $productionJar = (Get-Content -LiteralPath $artifactManifest -Raw).Trim()
         $hash = (Get-FileHash -LiteralPath $productionJar -Algorithm SHA256).Hash

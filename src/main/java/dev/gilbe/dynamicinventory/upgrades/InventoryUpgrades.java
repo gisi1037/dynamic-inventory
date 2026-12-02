@@ -83,6 +83,10 @@ public final class InventoryUpgrades {
         return belt != null && UpgradeSettings.beltsEnabled ? BaubleUpgradeSupport.bonus(player) : 0;
     }
 
+    public static int equippedBeltTier(EntityPlayer player) {
+        return belt != null && UpgradeSettings.beltsEnabled ? BaubleUpgradeSupport.highestTier(player) : -1;
+    }
+
     public static void requestModule(EntityPlayerMP player, ItemStack stack) {
         // Vanilla copies the held stack after onItemRightClick returns. Capture its value,
         // not object identity; the game-thread request still consumes the actual current stack.

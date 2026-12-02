@@ -15,6 +15,7 @@ import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
+import appeng.parts.automation.UpgradeInventory;
 import dev.gilbe.dynamicinventory.client.AeNativePanelControls;
 import dev.gilbe.dynamicinventory.client.AeNativePanelControls.Frame;
 import dev.gilbe.dynamicinventory.client.AeNativePanelControls.Placement;
@@ -32,6 +33,12 @@ public final class AppliedEnergisticsSidePanels extends Gui {
     private static final ResourceLocation SECURITY = new ResourceLocation(
         "appliedenergistics2",
         "textures/guis/security.png");
+    private static final ResourceLocation AE_STATES = new ResourceLocation(
+        "appliedenergistics2",
+        "textures/guis/states.png");
+    private static final ResourceLocation ASSEMBLER_SLOTS = new ResourceLocation(
+        "thaumicenergistics",
+        "textures/gui/arcane.assembler.png");
     private final List<Panel> panels;
     private final boolean stacked;
     private final Map<Slot, int[]> origins = new IdentityHashMap<>();
@@ -55,6 +62,7 @@ public final class AppliedEnergisticsSidePanels extends Gui {
         boolean arcaneAssembler = ThaumicEnergisticsCompatibility.ASSEMBLER.equals(
             gui.getClass()
                 .getName());
+        Panel assemblerEquipment = arcaneAssembler ? new Panel(false) : null;
         Map<IInventory, Panel> groups = new IdentityHashMap<>();
         boolean linking = AppliedEnergisticsBackground.isSecurity(
             gui.getClass()
@@ -65,12 +73,14 @@ public final class AppliedEnergisticsSidePanels extends Gui {
             177);
         for (Slot slot : gui.inventorySlots.inventorySlots) {
             if (slot.slotNumber >= region.nativeSlotCount || region.logical(slot.slotNumber) >= 0) continue;
-            // The assembler's armor, core and machine upgrades share its main sheet. Only its
-            // borrowed network tool gets a new frame, which also clears the old player section.
-            if (arcaneAssembler ? !slot.getClass()
+            boolean assemblerTool = arcaneAssembler && slot.getClass()
                 .getName()
-                .equals("thaumicenergistics.common.container.slot.SlotNetworkTool") : slot.xDisplayPosition < sideLeft)
+                .equals("thaumicenergistics.common.container.slot.SlotNetworkTool");
+            if (!assemblerTool && slot.xDisplayPosition < sideLeft) continue;
+            if (arcaneAssembler && !assemblerTool) {
+                assemblerEquipment.add(slot);
                 continue;
+            }
             // AE2 creates one backing inventory for upgrades and another for the borrowed toolbox.
             // Group by that actual owner, never by slot IDs or the player's current inventory size.
             groups.computeIfAbsent(slot.inventory, ignored -> new Panel(linking))
@@ -85,9 +95,15 @@ public final class AppliedEnergisticsSidePanels extends Gui {
             if (arcaneAssembler) panel.slots.sort(Comparator.comparingInt(Slot::getSlotIndex));
             panel.id = panel.toolbox ? "toolbox" : "side" + panel.slots.get(0).slotNumber;
         }
-        return groups.isEmpty() ? null
+        List<Panel> panels = new ArrayList<>(groups.values());
+        if (assemblerEquipment != null && !assemblerEquipment.slots.isEmpty()) {
+            assemblerEquipment.id = "equipment";
+            assemblerEquipment.assemblerEquipment = true;
+            panels.add(assemblerEquipment);
+        }
+        return panels.isEmpty() ? null
             : new AppliedEnergisticsSidePanels(
-                new ArrayList<>(groups.values()),
+                panels,
                 AppliedEnergisticsBackground.isInterfaceTerminal(
                     gui.getClass()
                         .getName()));
@@ -200,17 +216,26 @@ public final class AppliedEnergisticsSidePanels extends Gui {
                 Minecraft.getMinecraft()
                     .getTextureManager()
                     .bindTexture(SLOTS);
-                for (Slot slot : panel.slots)
-                    if (slot.func_111238_b() && slot.xDisplayPosition != -10000) drawTexturedModalRect(
-                        left + slot.xDisplayPosition - 1,
-                        top + slot.yDisplayPosition - 1,
-                        7,
-                        83,
-                        18,
-                        18);
+                for (Slot slot : panel.slots) if (slot.func_111238_b() && slot.xDisplayPosition != -10000) {
+                    int x = left + slot.xDisplayPosition, y = top + slot.yDisplayPosition;
+                    if (panel.assemblerEquipment) drawAssemblerSlot(panel, slot, x, y);
+                    else drawTexturedModalRect(x - 1, y - 1, 7, 83, 18, 18);
+                }
             }
         } finally {
             GL11.glPopAttrib();
+        }
+    }
+
+    private void drawAssemblerSlot(Panel panel, Slot slot, int x, int y) {
+        int[] origin = origins.get(slot);
+        var textures = Minecraft.getMinecraft()
+            .getTextureManager();
+        textures.bindTexture(ASSEMBLER_SLOTS);
+        drawTexturedModalRect(x - 1, y - 1, panel.left + origin[0] - 1, panel.top + origin[1] - 1, 18, 18);
+        if (slot.inventory instanceof UpgradeInventory) {
+            textures.bindTexture(AE_STATES);
+            drawTexturedModalRect(x, y, 240, 208, 16, 16);
         }
     }
 
@@ -228,7 +253,7 @@ public final class AppliedEnergisticsSidePanels extends Gui {
 
         private final List<Slot> slots = new ArrayList<>();
         private final boolean linking;
-        private boolean toolbox;
+        private boolean toolbox, assemblerEquipment;
         private String id;
         private Placement detached;
         private int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, x, y;

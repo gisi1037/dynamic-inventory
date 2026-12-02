@@ -25,7 +25,11 @@ public interface ContainerPanelAccess {
 
     net.minecraft.inventory.Slot dynamicinventory$hoveredSlot();
 
+    net.minecraft.inventory.Slot dynamicinventory$slotAt(int x, int y);
+
     void dynamicinventory$itemTooltip(net.minecraft.item.ItemStack stack, int x, int y);
+
+    void dynamicinventory$textTooltip(java.util.List<String> text, int x, int y);
 
     void dynamicinventory$bounds(int width, int height, int left, int top);
 }

@@ -15,6 +15,10 @@ public final class PlayerInventoryGroup extends SlotGroup {
         this.viewport = viewport;
     }
 
+    InventoryViewport viewport() {
+        return viewport;
+    }
+
     @Override
     public SlotGroup setOnDragAndDropComplete(Consumer<Widget> callback) {
         super.setOnDragAndDropComplete(callback);

@@ -14,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import cpw.mods.fml.common.Loader;
+import dev.gilbe.dynamicinventory.container.OpenInventorySlots;
 import dev.gilbe.dynamicinventory.inventory.ExpandedInventoryAccess;
 import dev.gilbe.dynamicinventory.inventory.InventoryShape;
 import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
@@ -100,7 +101,59 @@ public final class OpenInventoryTransferFixtures {
                     .getStack()),
             "Space does not use a locked stack to choose the destination");
         check(target.getStack() == null && source.getStack().stackSize == 16, "The priority check never moves items");
-        System.out.println("PASS native inventory gets priority for shift, bulk and directional scroll transfers");
+        fillFromPin(player, chest, target, source.getStack(), other);
+        System.out.println("PASS native inventory priority and AE2 pin fill limits, filters and slot scope");
+    }
+
+    private static void fillFromPin(EntityPlayer player, Host chest, Slot target, ItemStack pin, Item other) {
+        InventoryBasic extra = new InventoryBasic("input", false, 3);
+        Slot limited = chest.add(new Slot(extra, 0, 26, 30) {
+
+            @Override
+            public int getSlotStackLimit() {
+                return 16;
+            }
+        });
+        Slot disabled = chest.add(new Slot(extra, 1, 44, 30) {
+
+            @Override
+            public boolean func_111238_b() {
+                return false;
+            }
+        });
+        Slot filtered = chest.add(new Slot(extra, 2, 62, 30) {
+
+            @Override
+            public boolean isItemValid(ItemStack stack) {
+                return stack.getItem() == other;
+            }
+        });
+        target.putStack(new ItemStack(pin.getItem(), 60));
+        var targets = OpenInventorySlots.depositTargets(player, chest);
+        check(OpenInventorySlots.insert(targets, pin, Integer.MAX_VALUE, true) == 20, "Pin fill measures native room");
+        check(target.getStack().stackSize == 60 && limited.getStack() == null, "Pin fill simulation is read-only");
+        check(
+            OpenInventorySlots.insert(targets, pin, 3, false) == 3 && target.getStack().stackSize == 63
+                && limited.getStack() == null,
+            "Top up the matching stack before filling an empty slot");
+        check(
+            OpenInventorySlots.insert(targets, pin, 50, false) == 17 && target.getStack().stackSize == 64
+                && limited.getStack().stackSize == 16,
+            "Full destination stops the transfer at its slot limits");
+        check(
+            disabled.getStack() == null && filtered.getStack() == null && pin.stackSize == 16,
+            "Player, disabled and filtered slots are untouched");
+        ItemStack variant = pin.copy();
+        NBTTagCompound data = new NBTTagCompound();
+        data.setString("variant", "other");
+        variant.setTagCompound(data);
+        limited.getStack().stackSize = 15;
+        check(OpenInventorySlots.insert(targets, variant, 1, false) == 0, "Pin fill respects exact NBT identity");
+        player.inventoryContainer = chest;
+        check(
+            OpenInventorySlots.depositTargets(player, chest)
+                .isEmpty(),
+            "Pin fill skips the player screen");
     }
 
     private static boolean canDeposit(EntityPlayer player, Container container, Slot slot) {

@@ -12,6 +12,7 @@ import com.cleanroommc.modularui.screen.ModularScreen;
 
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2DetachedPanels;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2PanelAccess;
+import dev.gilbe.dynamicinventory.compat.mui2.Mui2TextSizing;
 import dev.gilbe.dynamicinventory.compat.mui2.ResponsiveInventoryPanel;
 
 @Mixin(value = ModularScreen.class, remap = false)
@@ -61,6 +62,7 @@ public abstract class Mui2InventoryResizeMixin implements Mui2PanelAccess {
             target = "Lcom/cleanroommc/modularui/screen/viewport/ModularGuiContext;onFrameUpdate()V"))
     private void dynamicinventory$projectBeforeHover(CallbackInfo ci) {
         ModularScreen screen = (ModularScreen) (Object) this;
+        Mui2TextSizing.prepareFrame(screen);
         dynamicinventory$panels.update(screen);
         dynamicinventory$panels.rebuildHover(screen);
     }

@@ -1,6 +1,8 @@
 package dev.gilbe.dynamicinventory.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.inventory.Slot;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -8,14 +10,59 @@ import org.lwjgl.input.Mouse;
 import com.cleanroommc.modularui.api.IMuiScreen;
 import com.cleanroommc.modularui.api.event.KeyboardInputEvent;
 import com.cleanroommc.modularui.api.event.MouseInputEvent;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import dev.gilbe.dynamicinventory.compat.PackCompatibility;
+import dev.gilbe.dynamicinventory.compat.mui2.Mui2InventoryTransfers;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2PanelAccess;
+import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
+import dev.gilbe.dynamicinventory.network.PanelTransferRequest;
 
 /** Registered only when ModularUI2 is loaded; runs before its GUI input dispatchers. */
 public final class Mui2PendingInputEvents {
+
+    public static boolean moveMatchingToMachine(GuiContainer gui) {
+        if (!(gui instanceof IMuiScreen mui)) return false;
+        var context = mui.getScreen()
+            .getContext();
+        if (NativeInventoryPanel.popupCovers(gui, context.getAbsMouseX(), context.getAbsMouseY())
+            || !(context.getTopHovered() instanceof ItemSlot widget)) return false;
+        return moveMatchingToMachine(gui, widget.getSlot());
+    }
+
+    public static boolean moveMatchingOnClick(int button, Slot slot) {
+        return button == 0 && Minecraft.getMinecraft().currentScreen instanceof GuiContainer gui
+            && PackCompatibility.bogo()
+            && Bogo.matchingHeld()
+            && moveMatchingToMachine(gui, slot);
+    }
+
+    private static boolean moveMatchingToMachine(GuiContainer gui, Slot slot) {
+        var player = Minecraft.getMinecraft().thePlayer;
+        if (player == null || player.openContainer != gui.inventorySlots
+            || player.inventory.getItemStack() != null
+            || PanelSettingsOverlay.isOpen(gui)
+            || ClientInputGuard.isPending(gui)) return false;
+        if (!slot.getHasStack() || !Mui2InventoryTransfers.supportsMatchingTransfer(gui.inventorySlots, player, slot))
+            return false;
+        PanelTransferRequest.moveMatchingToMachine(
+            gui.inventorySlots,
+            InventoryLayout.of(player.inventory)
+                .revision(),
+            slot.slotNumber);
+        return true;
+    }
+
+    private static final class Bogo {
+
+        private static boolean matchingHeld() {
+            var binding = com.cleanroommc.bogosorter.client.keybinds.control.BSKeybinds
+                .getActiveKeyBind(com.cleanroommc.bogosorter.client.keybinds.control.BSKeybinds.MOVE_ALL_SAME);
+            return binding != null && binding.areKeysHeld();
+        }
+    }
 
     /** Returns true and cancels the event only for a registered pending native window. */
     public static boolean cancelMouseInput(MouseInputEvent.Pre event) {
@@ -36,15 +83,19 @@ public final class Mui2PendingInputEvents {
     public void beforeMouseInput(MouseInputEvent.Pre event) {
         if (cancelMouseInput(event)) return;
         if (!(event.gui instanceof IMuiScreen mui) || !(mui.getScreen() instanceof Mui2PanelAccess access)) {
+            Minecraft mc = Minecraft.getMinecraft();
+            int x = Mouse.getEventX() * event.gui.width / mc.displayWidth;
+            int y = event.gui.height - Mouse.getEventY() * event.gui.height / mc.displayHeight - 1;
+            if (SlotLockControls.refillOnWheel(event.gui, x, y, Mouse.getEventDWheel())) {
+                event.setCanceled(true);
+                return;
+            }
             DetachedChestPanel panel = DetachedChestPanel.of(event.gui);
             if (panel != null && !PanelSettingsOverlay.isOpen(event.gui)) {
                 if (PackCompatibility.aePinnedPanel() && AePinnedPanel.mouse(event.gui)) {
                     event.setCanceled(true);
                     return;
                 }
-                Minecraft mc = Minecraft.getMinecraft();
-                int x = Mouse.getEventX() * event.gui.width / mc.displayWidth;
-                int y = event.gui.height - Mouse.getEventY() * event.gui.height / mc.displayHeight - 1;
                 if (panel.resizeMouse(x, y, Mouse.getEventButton(), Mouse.getEventButtonState()))
                     event.setCanceled(true);
             }

@@ -93,7 +93,8 @@ public final class AePinsChannel {
         CRAFT(0),
         SPACE_PANEL(2),
         SCROLL_DEPOSIT_SLOT(3),
-        SCROLL_WITHDRAW_SLOT(3);
+        SCROLL_WITHDRAW_SLOT(3),
+        FILL_OPEN_INVENTORY(0);
 
         private static final Transfer[] VALUES = values();
         private final int argumentBytes;
@@ -462,7 +463,7 @@ public final class AePinsChannel {
             if (transfer == Transfer.SPACE_PANEL) {
                 if (!validPanel(player, container, edit)) return;
                 if (edit.epoch == 0 && container instanceof AEBaseContainer ae && InventoryUi.findAdapter(ae) != null)
-                    PinnedItemTransfer.moveNativePanel(player, ae, edit.slots);
+                    PinnedItemTransfer.moveNativePanel(player, ae, edit.slots, edit.argument);
                 else if (feed != null && edit.epoch == feed.epoch())
                     feed.transfer(container, edit.index, transfer, edit.argument, edit.slots, edit.expected);
             } else if (edit.epoch == 0 && transfer != null && container instanceof ContainerMEMonitorable terminal) {

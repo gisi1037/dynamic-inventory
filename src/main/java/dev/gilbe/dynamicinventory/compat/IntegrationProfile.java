@@ -18,7 +18,9 @@ public enum IntegrationProfile {
     DAILY_2026_10_19("daily-2026-10-19", "daily-2026-10-19", true, true),
     DAILY_2026_10_27_803("daily-2026-10-27-803", "daily-2026-10-27-803", true, true),
     RELEASE_2_9_0("gtnh-2.9.0", "gtnh-2.9.0", true, true),
-    RELEASE_2_9_1("gtnh-2.9.1", "gtnh-2.9.1", true, true);
+    RELEASE_2_9_1("gtnh-2.9.1", "gtnh-2.9.1", true, true),
+    RELEASE_2_9_2("gtnh-2.9.2", "gtnh-2.9.2", true, true),
+    DAILY_DEVELOPMENT("daily-development", "gtnh-2.9.2", true, true);
 
     private static final Properties PINS = loadPins();
     // Freeze once, before inventory classes load. Changing a system property mid-session
@@ -59,7 +61,15 @@ public enum IntegrationProfile {
     }
 
     public boolean usesRelease29Adapters() {
-        return this == RELEASE_2_9_0 || this == RELEASE_2_9_1;
+        return this == RELEASE_2_9_0 || usesFluidAdapters();
+    }
+
+    public boolean usesFluidAdapters() {
+        return this == RELEASE_2_9_1 || skipsUnreviewedIntegrations();
+    }
+
+    public boolean skipsUnreviewedIntegrations() {
+        return this == RELEASE_2_9_2 || this == DAILY_DEVELOPMENT;
     }
 
     /** Keys are Maven project names, matching the shared Gradle pins. No version ranges. */

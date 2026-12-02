@@ -90,13 +90,76 @@ public final class PlayerInventoryTransfers {
             || id >= container.inventorySlots.size()
             || player.inventory.getItemStack() != null) return null;
         Slot source = container.getSlot(id);
-        if (source.inventory != player.inventory) return null;
-        int logical = InventorySlotLocks.index(player.inventory, source);
-        if (logical < 0 || logical >= InventoryLayout.of(player.inventory)
-            .mainSlots()) return null;
+        if (!ordinarySource(player, source) || !source.getHasStack() || !source.canTakeStack(player)) return null;
         int[] filters = emptyFilters(container, player, source.getStack());
-        if (filters.length == 0) return null;
-        return transferTo(container, player, id, filters);
+        return filters.length == 0 ? null : transferTo(container, player, id, filters);
+    }
+
+    public static boolean ordinarySource(EntityPlayer player, Slot slot) {
+        var shape = InventoryLayout.of(player.inventory);
+        int index = InventorySlotLocks.index(player.inventory, slot);
+        return index >= 0 && index < shape.mainSlots()
+            && !InventorySlotLocks.contains(player, index)
+            && !HotbarBanks.isReserved(player.inventory, shape.rawIndex(index));
+    }
+
+    public static int moveToFilter(Container container, EntityPlayer player, Slot source, int amount) {
+        if (amount <= 0 || !ordinarySource(player, source) || !source.getHasStack() || !source.canTakeStack(player))
+            return 0;
+        ItemStack request = source.getStack()
+            .copy();
+        request.stackSize = amount = Math.min(amount, request.stackSize);
+        if (!mergeIntoFilters(container, player, request)) return 0;
+        int moved = amount - request.stackSize;
+        source.onPickupFromSlot(player, source.decrStackSize(moved));
+        source.onSlotChanged();
+        return moved;
+    }
+
+    public static ItemStack refillTemplate(EntityPlayer player, Slot target) {
+        if (!target.func_111238_b() || !ordinarySource(player, target)) return null;
+        int index = InventorySlotLocks.index(player.inventory, target);
+        if (!InventorySlotLocks.permits(player, index, target.getStack())) return null;
+        return InventorySlotLocks.displayTemplate(player, index);
+    }
+
+    public static int refillFromInventory(Container container, EntityPlayer player, Slot target, int amount) {
+        int targetIndex = InventorySlotLocks.index(player.inventory, target);
+        int moved = 0;
+        for (Slot source : container.inventorySlots) {
+            if (InventorySlotLocks.index(player.inventory, source) == targetIndex || !ordinarySource(player, source)
+                || !source.getHasStack()
+                || !source.canTakeStack(player)) continue;
+            ItemStack stack = source.getStack();
+            int accepted = insertRefill(player, target, stack, Math.min(amount - moved, stack.stackSize));
+            if (accepted == 0) continue;
+            source.onPickupFromSlot(player, source.decrStackSize(accepted));
+            source.onSlotChanged();
+            moved += accepted;
+            if (moved == amount) break;
+        }
+        return moved;
+    }
+
+    public static int refillRoom(EntityPlayer player, Slot target, ItemStack stack) {
+        ItemStack existing = target.getStack();
+        if (existing != null && !existing.isItemEqual(stack)) return 0;
+        return InventorySlotLocks.permits(player, InventorySlotLocks.index(player.inventory, target), stack)
+            && target.isItemValid(stack) ? mergeRoom(target, stack, existing) : 0;
+    }
+
+    public static int insertRefill(EntityPlayer player, Slot target, ItemStack stack, int amount) {
+        int accepted = Math.min(amount, refillRoom(player, target, stack));
+        if (accepted <= 0) return 0;
+        ItemStack existing = target.getStack();
+        int before = existing == null ? 0 : existing.stackSize;
+        ItemStack updated = stack.copy();
+        updated.stackSize = before + accepted;
+        target.putStack(updated);
+        ItemStack stored = target.getStack();
+        return stored != null && ItemStack.areItemStackTagsEqual(updated, stored) && updated.isItemEqual(stored)
+            ? Math.max(0, Math.min(accepted, stored.stackSize - before))
+            : 0;
     }
 
     private static int[] emptyFilters(Container container, EntityPlayer player, ItemStack stack) {
@@ -113,7 +176,6 @@ public final class PlayerInventoryTransfers {
                 || !InventorySlotLocks.permits(player, logical, stack)
                 || InventorySlotLocks.contains(player, logical)
                 || HotbarBanks.isReserved(player.inventory, shape.rawIndex(logical))
-                || !slot.func_111238_b()
                 || slot.getHasStack()
                 || !hasTransferRoom(slot, stack)) continue;
             slots[logical] = id;

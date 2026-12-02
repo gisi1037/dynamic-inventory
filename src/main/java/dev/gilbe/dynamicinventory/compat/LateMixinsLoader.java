@@ -37,7 +37,11 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (PackCompatibility.enabled() && loadedMods.contains("Thaumcraft")
             && OptionalInventoryAdapters.reviewedVersion("Thaumcraft")) {
-            mixins.addAll(Arrays.asList("thaumcraft.WorkbenchTransferMixin", "thaumcraft.ResearchTableTransferMixin"));
+            mixins.addAll(
+                Arrays.asList(
+                    "thaumcraft.WorkbenchTransferMixin",
+                    "thaumcraft.ResearchTableTransferMixin",
+                    "thaumcraft.ArcanePedestalLockMixin"));
             if (loadedMods.contains("ThaumcraftResearchTweaks") && ThaumcraftCompatibility.researchTweaks()) {
                 mixins.add("thaumcraft.ResearchTweaksTransferMixin");
                 if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
@@ -54,6 +58,13 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (PackCompatibility.enabled() && loadedMods.contains("Railcraft")
             && OptionalInventoryAdapters.reviewedVersion("Railcraft"))
             mixins.add("railcraft.TradeStationTransferMixin");
+        if (PackCompatibility.enabled() && loadedMods.contains("gendustry")
+            && loadedMods.contains("bdlib")
+            && GendustryCompatibility.supportedVersion()) {
+            mixins.add("gendustry.MachineTransferMixin");
+            if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient()) mixins.add("gendustry.MachineGuiMixin");
+        }
         if (PackCompatibility.enabled() && loadedMods.contains("EnderIO")
             && loadedMods.contains("endercore")
             && OptionalInventoryAdapters.reviewedVersion("EnderIO")
@@ -85,7 +96,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 .isClient())
                 mixins.addAll(Arrays.asList("extrautils.FilingCabinetGuiMixin", "extrautils.PlayerWidgetMixin"));
         }
-        if (loadedMods.contains("NotEnoughItems")
+        if (loadedMods.contains("NotEnoughItems") && PackCompatibility.nei()
             && OptionalInventoryAdapters.profileVersion("NotEnoughItems", "NotEnoughItems")
             && cpw.mods.fml.relauncher.FMLLaunchHandler.side()
                 .isClient()) {
@@ -112,6 +123,12 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         }
         if (PackCompatibility.enabled() && loadedMods.contains("appliedenergistics2")
             && OptionalInventoryAdapters.profileVersion("appliedenergistics2", "Applied-Energistics-2-Unofficial")) {
+            if (IntegrationProfile.selected()
+                .usesFluidAdapters()) {
+                mixins.add("appliedenergistics2.AeFluidMonitorAccess");
+                if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                    .isClient()) mixins.add("appliedenergistics2.AeFluidGuiAccess");
+            }
             if (loadedMods.contains(ThaumicEnergisticsCompatibility.MOD_ID)
                 && ThaumicEnergisticsCompatibility.supportedVersion())
                 mixins.add("thaumicenergistics.PlayerStorageTransferMixin");
@@ -165,7 +182,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "appliedenergistics2.AeInterfaceTerminalGuiMixin",
                         "appliedenergistics2.AeDiagnosticTerminalGuiMixin"));
             if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
-                .isClient() && loadedMods.contains("NotEnoughItems"))
+                .isClient() && loadedMods.contains("NotEnoughItems") && PackCompatibility.nei())
                 mixins.add("appliedenergistics2.AeTerminalRecipeMixin");
             if (loadedMods.contains("ae2fc") && OptionalInventoryAdapters.reviewedVersion("ae2fc")) {
                 mixins.addAll(
@@ -208,7 +225,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "draconic.ToolConfigGuiMixin",
                         "draconic.UpgradeGuiMixin"));
         }
-        if (PackCompatibility.enabled() && loadedMods.contains("bogosorter")) mixins.addAll(
+        if (PackCompatibility.enabled() && supports(loadedMods, "bogosorter")) mixins.addAll(
             Arrays.asList(
                 "bogosorter.BogoPlayerSlotsMixin",
                 "bogosorter.BogoBulkTransferMixin",
@@ -218,11 +235,11 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 "bogosorter.BogoRefillMixin",
                 "bogosorter.BogoOpeningActionsMixin",
                 "bogosorter.BogoPanelSortMixin"));
-        if (PackCompatibility.enabled() && loadedMods.contains("craftingtweaks"))
+        if (PackCompatibility.enabled() && supports(loadedMods, "craftingtweaks"))
             mixins.add("craftingtweaks.CraftingTweakOpeningActionsMixin");
         if (PackCompatibility.enabled() && loadedMods.contains("OpenBlocks")) mixins
             .addAll(Arrays.asList("openblocks.OpenBlocksInventoryRestoreMixin", "openblocks.OpenBlocksGraveMixin"));
-        if (PackCompatibility.enabled() && loadedMods.contains("TConstruct")) {
+        if (PackCompatibility.enabled() && supports(loadedMods, "TConstruct")) {
             mixins.add("tconstruct.CraftingStationInventoryMixin");
             if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
                 .isClient())
@@ -232,28 +249,44 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "tconstruct.TinkerRecipePositionMixin",
                         "tconstruct.InventoryTabFrameMixin"));
         }
-        if (PackCompatibility.enabled() && loadedMods.contains("GalacticraftCore"))
+        if (PackCompatibility.enabled() && supports(loadedMods, "GalacticraftCore"))
             mixins.add("galacticraft.GalacticraftInventoryMixin");
-        if (loadedMods.contains("modularui2")) mixins.addAll(
+        if (PackCompatibility.enabled() && loadedMods.contains("Avaritia")
+            && OptionalInventoryAdapters.reviewedVersion("Avaritia")) {
+            mixins.add("avaritia.DireCraftingTransferMixin");
+            if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient()) mixins.add("avaritia.WorkbenchGuiHandlerMixin");
+        }
+        if (supports(loadedMods, "modularui2")) mixins.addAll(
             Arrays.asList(
                 "modularui2.Mui2PlayerBindingMixin",
                 "modularui2.Mui2PlayerWidgetsMixin",
                 "modularui2.Mui2PlayerSlotTypeMixin",
                 "modularui2.Mui2SlotLockMixin",
                 "modularui2.Mui2PlayerLookupMixin"));
-        if (loadedMods.contains("gregtech") && loadedMods.contains("modularui2"))
+        if (supports(loadedMods, "gregtech") && supports(loadedMods, "modularui2"))
             mixins.add("gregtech.RadioHatchGuiMixin");
-        if (loadedMods.contains("modularui"))
+        if (supports(loadedMods, "modularui"))
             mixins.addAll(Arrays.asList("modularui.Mui1PlayerWidgetsMixin", "modularui.Mui1PlayerTransferMixin"));
+        if (IntegrationProfile.selected()
+            .usesFluidAdapters() && supports(loadedMods, "modularui")) mixins.add("modularui.Mui1FluidTankMixin");
+        if (IntegrationProfile.selected()
+            .usesFluidAdapters() && supports(loadedMods, "modularui2")) mixins.add("modularui2.Mui2FluidTargetAccess");
+        if (PackCompatibility.enabled() && supports(loadedMods, "etfuturum")
+            && IntegrationProfile.selected()
+                .usesRelease29Adapters())
+            mixins.add("etfuturum.ChestTransferMixin");
         if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
             .isClient()) {
-            if (IntegrationProfile.selected() == IntegrationProfile.RELEASE_2_9_1 && loadedMods.contains("gregtech")
-                && loadedMods.contains("modularui2")) mixins.add("gregtech.StandaloneCoverPanelMixin");
-            if (PackCompatibility.enabled() && loadedMods.contains("etfuturum")) {
-                PackCompatibility.require("etfuturum", "EtFuturum");
+            if (IntegrationProfile.selected()
+                .usesFluidAdapters() && supports(loadedMods, "gregtech")
+                && supports(loadedMods, "modularui2")) mixins.add("gregtech.StandaloneCoverPanelMixin");
+            if (PackCompatibility.enabled() && supports(loadedMods, "etfuturum")) {
+                if (!IntegrationProfile.selected()
+                    .skipsUnreviewedIntegrations()) PackCompatibility.require("etfuturum", "EtFuturum");
                 mixins.add("etfuturum.EtFuturumEnchantmentGuiMixin");
             }
-            if (PackCompatibility.enabled() && loadedMods.contains("bogosorter")) mixins.addAll(
+            if (PackCompatibility.enabled() && supports(loadedMods, "bogosorter")) mixins.addAll(
                 Arrays.asList(
                     "bogosorter.BogoSortButtonMixin",
                     "bogosorter.BogoPinClientMixin",
@@ -261,23 +294,31 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                     "bogosorter.BogoClientPanelSortMixin",
                     "bogosorter.BogoSpaceTransferMixin",
                     "bogosorter.BogoPanelSortButtonMixin"));
-            if (PackCompatibility.enabled() && loadedMods.contains("craftingtweaks"))
+            if (PackCompatibility.enabled() && supports(loadedMods, "craftingtweaks"))
                 mixins.add("craftingtweaks.CraftingTweakButtonMixin");
-            if (loadedMods.contains("modularui2")) mixins.addAll(
+            if (supports(loadedMods, "modularui2")) mixins.addAll(
                 Arrays.asList(
                     "modularui2.Mui2InventoryResizeMixin",
                     "modularui2.Mui2SlotLockWidgetMixin",
                     "modularui2.Mui2TextLayoutMixin",
                     "modularui2.Mui2PanelHoverAccess"));
-            if (loadedMods.contains("modularui")) mixins.add("modularui.Mui1InventoryResizeMixin");
+            if (IntegrationProfile.selected()
+                .usesFluidAdapters() && supports(loadedMods, "modularui2")) mixins.add("modularui2.Mui2FluidSlotMixin");
+            if (supports(loadedMods, "modularui"))
+                mixins.addAll(Arrays.asList("modularui.Mui1InventoryResizeMixin", "modularui.Mui1DetachedPanelsMixin"));
         }
-        if (loadedMods.contains("NotEnoughItems") && cpw.mods.fml.relauncher.FMLLaunchHandler.side()
-            .isClient())
+        if (loadedMods.contains("NotEnoughItems") && PackCompatibility.nei()
+            && cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient())
             mixins.addAll(
                 Arrays.asList(
                     "nei.NativeRecipeTransferMixin",
                     "nei.NativeRecipePositionMixin",
                     "nei.NativeRecipeHotspotMixin"));
         return mixins;
+    }
+
+    private static boolean supports(Set<String> loadedMods, String id) {
+        return loadedMods.contains(id) && PackCompatibility.supports(id);
     }
 }

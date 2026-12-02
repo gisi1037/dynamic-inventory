@@ -29,6 +29,8 @@ import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 /** Shared native-slot panel controller for the owned player inventory and reviewed native containers. */
 public final class DetachedChestPanel extends Gui {
 
+    private final FluidSlotsView fluidSlots = new FluidSlotsView();
+
     private static final ResourceLocation ATLAS = new ResourceLocation("textures/gui/container/inventory.png");
     private final GuiContainer gui;
     private final ContainerPanelAccess access;
@@ -55,6 +57,7 @@ public final class DetachedChestPanel extends Gui {
     private int guideX = Integer.MIN_VALUE, guideY = Integer.MIN_VALUE;
     private boolean releaseOwned, usable;
     private boolean inherited;
+    private boolean layoutReset;
     private boolean previewBounds;
     private long revision = 1;
     private long resizePlanRevision = -1;
@@ -379,7 +382,18 @@ public final class DetachedChestPanel extends Gui {
 
     public void inherit() throws IOException {
         PlayerPanelProfiles.inherit(key);
+        cancel();
+        releaseOwned = false;
+        if (PackCompatibility.aePinnedPanel()) AePinnedPanel.clearRetainedPosition(gui);
         reload();
+        layoutReset = true;
+    }
+
+    /** Framework windows refit against their native origin after an explicit layout reset. */
+    public boolean takeLayoutReset() {
+        boolean reset = layoutReset;
+        layoutReset = false;
+        return reset;
     }
 
     public void reload() {
@@ -406,6 +420,8 @@ public final class DetachedChestPanel extends Gui {
                 entry,
                 set.displayCells(entry, slotIds.length - 9, excluded),
                 entry.id.equals(PlayerPanelSet.MAIN) ? mainProfile : entry.resolve(key)));
+        if (set.entries.stream()
+            .noneMatch(entry -> entry.id.equals(selected))) selected = PlayerPanelSet.MAIN;
         refit();
         for (Panel panel : panels) {
             Panel before = previous.get(panel.id);
@@ -453,10 +469,20 @@ public final class DetachedChestPanel extends Gui {
     public List<Rect> occupiedBounds() {
         List<Rect> result = new ArrayList<>(fixed);
         result.addAll(bounds());
+        Rect fluids = fluidPanel();
+        if (fluids != null) result.add(fluids);
         if (attachedControl != null && (!detached() || !mainVisible())) result.add(attachedControl);
         if (detached() && !mainVisible()) result.add(recoveryControl());
         // Temporary resize controls draw over NEI without repaginating bookmarks or results.
         return result;
+    }
+
+    private Rect fluidPanel() {
+        return fluidSlots.bounds();
+    }
+
+    FluidSlotsView fluidSlots() {
+        return fluidSlots;
     }
 
     int detachedVerticalOffset(int attachedTop, int attachedHeight, int offset, int topMargin, int bottomMargin) {
@@ -559,6 +585,8 @@ public final class DetachedChestPanel extends Gui {
     }
 
     public boolean inside(int x, int y) {
+        Rect fluids = fluidPanel();
+        if (fluids != null && fluids.contains(x, y)) return true;
         if (attachedControl != null && (!detached() || !mainVisible()) && attachedControl.contains(x, y)) return true;
         if (resizeControlsVisible()) for (Panel panel : panels) {
             Rect toolbar = resizeToolbar(panel);
@@ -570,6 +598,8 @@ public final class DetachedChestPanel extends Gui {
     }
 
     public boolean excludes(int x, int y, int width, int height) {
+        Rect fluids = fluidPanel();
+        if (fluids != null && fluids.intersects(new Rect(x, y, width, height))) return true;
         if (attachedControl != null && (!detached() || !mainVisible())
             && attachedControl.intersects(new Rect(x, y, width, height))) return true;
         if (!detached()) return false;
@@ -625,6 +655,8 @@ public final class DetachedChestPanel extends Gui {
 
     private void refitGesture(Panel moved, Rect requested) {
         List<Rect> obstacles = new ArrayList<>(fixed);
+        Rect fluids = fluidPanel();
+        if (fluids != null) obstacles.add(fluids);
         if (gesturePinsBounds != null) obstacles.add(gesturePinsBounds);
         if (main().profile.detached && !main().profile.visible) obstacles.add(recoveryControl());
         for (Panel panel : panels) if (panel != moved && panel.layout != null) obstacles.add(panel.layout.bounds);
@@ -1106,10 +1138,14 @@ public final class DetachedChestPanel extends Gui {
     }
 
     public void drawControl(int inheritedLabelColor) {
+        drawControl(inheritedLabelColor, true);
+    }
+
+    public void drawControl(int inheritedLabelColor, boolean hover) {
         if (captured != null && (!org.lwjgl.opengl.Display.isActive() || blocked())) cancel();
         Minecraft mc = Minecraft.getMinecraft();
-        int mx = org.lwjgl.input.Mouse.getX() * gui.width / mc.displayWidth;
-        int my = gui.height - org.lwjgl.input.Mouse.getY() * gui.height / mc.displayHeight - 1;
+        int mx = hover ? org.lwjgl.input.Mouse.getX() * gui.width / mc.displayWidth : -1;
+        int my = hover ? gui.height - org.lwjgl.input.Mouse.getY() * gui.height / mc.displayHeight - 1 : -1;
         GL11.glPushAttrib(
             GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT | GL11.GL_DEPTH_BUFFER_BIT);
         try {
@@ -1418,6 +1454,7 @@ public final class DetachedChestPanel extends Gui {
     }
 
     public boolean cancel() {
+        if (fluidSlots.cancelDrag()) return true;
         if (captured == null) return false;
         captured.profile = gestureStart;
         captured.layout = gestureLayout;

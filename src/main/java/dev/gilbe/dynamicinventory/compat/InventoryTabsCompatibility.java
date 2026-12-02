@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiScreen;
 
 import org.lwjgl.opengl.GL11;
 
-import cpw.mods.fml.common.Loader;
 import dev.gilbe.dynamicinventory.client.ContainerPanelAccess;
 import dev.gilbe.dynamicinventory.client.InventoryGuiTheme;
 import dev.gilbe.dynamicinventory.client.NativePanelFrame;
@@ -68,7 +67,7 @@ public final class InventoryTabsCompatibility {
     }
 
     private static boolean available() {
-        if (!PackCompatibility.enabled() || !Loader.isModLoaded("TConstruct")) return false;
+        if (!PackCompatibility.enabled() || !PackCompatibility.supports("TConstruct")) return false;
         if (tabClass == null) {
             try {
                 Class<?> registry = Class.forName("tconstruct.client.tabs.TabRegistry");

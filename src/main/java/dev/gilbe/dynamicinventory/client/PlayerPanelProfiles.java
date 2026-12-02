@@ -441,6 +441,7 @@ public final class PlayerPanelProfiles {
         if (container.startsWith("wanion.avaritiaddons.")) return "Avaritiaddons";
         if (container.startsWith("twilightforest.")) return "Twilight Forest";
         if (container.startsWith("forestry.")) return "Forestry";
+        if (container.startsWith("net.bdew.gendustry.")) return "Gendustry";
         if (container.startsWith("com.pam.")) return "Pam's HarvestCraft";
         if (container.startsWith("squeek.applecore.")) return "AppleCore";
         if (container.startsWith("com.rwtema.extrautils.")) return "Extra Utilities";

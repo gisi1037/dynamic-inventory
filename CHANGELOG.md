@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.6 — 2026-12-01
+
+Separate builds for **GT New Horizons 2.9.1 and 2.9.2** on Minecraft 1.7.10. Use the same pack-specific JAR on the client and server.
+
+- Added expanded inventory support for Gendustry's ten machine screens and Avaritia's crafting and machine screens.
+- Added an opt-in Fluids breakout panel with belt-scaled tanks. The panel supports resizing and transfers through reviewed machine and AE2 interfaces.
+- Improved AE2 Pins recipe and usage shortcuts, bulk transfer to open inventories, and scroll refill for filtered slots.
+- Fixed Computer Rack panel settings, ModularUI text and scrollbar layout, and placement of circuit, cover, and crafting-input popups.
+- Fixed several machine transfers and inventory lock interactions. Sort and transfer operations can return items to matching filtered slots across panels.
+- The 2.9.2 build skips unreviewed optional integrations individually. Inventory-layout and grave compatibility checks still protect saved items.
+
 ## 0.8.5 — 2026-11-24
 
 This is the final Dynamic Inventory release for **GT New Horizons 2.9.1** on Minecraft 1.7.10. Install the same `dynamicinventory-0.8.5.jar` on both client and server.

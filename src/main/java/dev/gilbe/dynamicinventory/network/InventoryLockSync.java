@@ -1,10 +1,14 @@
 package dev.gilbe.dynamicinventory.network;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTSizeTracker;
+import net.minecraft.nbt.NBTTagCompound;
 
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -21,9 +25,11 @@ public final class InventoryLockSync implements IMessage {
 
     public static final String REQUEST = "dinv-lock-toggle";
     private static final int REQUEST_BYTES = Integer.BYTES * 2 + Long.BYTES;
+    private static final int MAX_DISPLAY_BYTES = 512 * 1024;
     private static SimpleNetworkWrapper channel;
     private int[] locks;
     private int[] types = new int[0];
+    private NBTTagCompound samples = new NBTTagCompound();
 
     public InventoryLockSync() {}
 
@@ -77,10 +83,11 @@ public final class InventoryLockSync implements IMessage {
         send(player);
     }
 
-    static void send(EntityPlayerMP player) {
+    public static void send(EntityPlayerMP player) {
         InventoryLockSync state = new InventoryLockSync();
         state.locks = InventorySlotLocks.snapshot(player);
         state.types = InventorySlotLocks.typeSnapshot(player);
+        state.samples = InventorySlotLocks.displaySnapshot(player);
         channel.sendTo(state, player);
     }
 
@@ -91,7 +98,7 @@ public final class InventoryLockSync implements IMessage {
         if (data.isReadable()) {
             if (data.readableBytes() < Short.BYTES) return;
             int typeCount = data.readUnsignedShort();
-            if (typeCount > InventorySlotLocks.LIMIT || data.readableBytes() != typeCount * 3 * Integer.BYTES) return;
+            if (typeCount > InventorySlotLocks.LIMIT || data.readableBytes() < typeCount * 3 * Integer.BYTES) return;
             int[] filters = new int[typeCount * 3];
             int previous = -1;
             for (int i = 0; i < filters.length; i += 3) {
@@ -100,6 +107,18 @@ public final class InventoryLockSync implements IMessage {
                 filters[i] = previous = index;
                 filters[i + 1] = item;
                 filters[i + 2] = meta;
+            }
+            if (data.isReadable()) {
+                if (data.readableBytes() < Integer.BYTES) return;
+                int size = data.readInt();
+                if (size < 1 || size > MAX_DISPLAY_BYTES || data.readableBytes() != size) return;
+                byte[] compressed = new byte[size];
+                data.readBytes(compressed);
+                try {
+                    samples = CompressedStreamTools.func_152457_a(compressed, new NBTSizeTracker(8L * 1024 * 1024));
+                } catch (IOException | RuntimeException invalidDisplay) {
+                    // Keep the item-type filters even when a display sample cannot be decoded.
+                }
             }
             types = filters;
         }
@@ -131,6 +150,15 @@ public final class InventoryLockSync implements IMessage {
         if (types.length != 0) {
             data.writeShort(types.length / 3);
             for (int component : types) data.writeInt(component);
+            if (!samples.hasNoTags()) {
+                try {
+                    byte[] compressed = CompressedStreamTools.compress(samples);
+                    if (compressed.length <= MAX_DISPLAY_BYTES) data.writeInt(compressed.length)
+                        .writeBytes(compressed);
+                } catch (IOException invalidDisplay) {
+                    // Matching never depends on the display sample.
+                }
+            }
         }
     }
 
@@ -138,8 +166,8 @@ public final class InventoryLockSync implements IMessage {
 
         @Override
         public IMessage onMessage(InventoryLockSync state, MessageContext context) {
-            if (state.locks != null)
-                DynamicInventory.proxy.receiveInventoryLocks(context.getClientHandler(), state.locks, state.types);
+            if (state.locks != null) DynamicInventory.proxy
+                .receiveInventoryLocks(context.getClientHandler(), state.locks, state.types, state.samples);
             return null;
         }
     }

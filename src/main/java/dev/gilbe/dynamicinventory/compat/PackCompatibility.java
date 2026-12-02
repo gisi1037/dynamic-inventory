@@ -1,11 +1,34 @@
 package dev.gilbe.dynamicinventory.compat;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import cpw.mods.fml.common.Loader;
+import dev.gilbe.dynamicinventory.DynamicInventory;
 
 /** Exact named fixtures are checked independently; selecting a daily does not qualify it. */
 public final class PackCompatibility {
 
+    private static final Map<String, String> OPTIONAL_BRIDGES = new LinkedHashMap<>();
+
+    static {
+        OPTIONAL_BRIDGES.put("NotEnoughItems", "NotEnoughItems");
+        OPTIONAL_BRIDGES.put("CodeChickenCore", "CodeChickenCore");
+        OPTIONAL_BRIDGES.put("bogosorter", "InventoryBogoSorter");
+        OPTIONAL_BRIDGES.put("craftingtweaks", "GregoryTweaksForCrafting");
+        OPTIONAL_BRIDGES.put("TConstruct", "TinkersConstruct");
+        OPTIONAL_BRIDGES.put("modularui", "ModularUI");
+        OPTIONAL_BRIDGES.put("modularui2", "ModularUI2");
+        OPTIONAL_BRIDGES.put("GalacticraftCore", "Galacticraft");
+        OPTIONAL_BRIDGES.put("IronChest", "IronChest");
+        OPTIONAL_BRIDGES.put("etfuturum", "EtFuturum");
+        OPTIONAL_BRIDGES.put("avaritiaddons", "Avaritiaddons");
+        OPTIONAL_BRIDGES.put("dreamcraft", "NewHorizonsCoreMod");
+        OPTIONAL_BRIDGES.put("gregtech", "GregTech");
+    }
+
     private static boolean aePins;
+    private static volatile Boolean localBogoBridge;
 
     private PackCompatibility() {}
 
@@ -18,6 +41,35 @@ public final class PackCompatibility {
         return aePins;
     }
 
+    /** Qualify each optional bridge independently of the pack's displayed version. */
+    public static boolean supports(String id) {
+        if (!Loader.isModLoaded(id)) return false;
+        IntegrationProfile profile = IntegrationProfile.selected();
+        if (!profile.skipsUnreviewedIntegrations()) return true;
+        String project = OPTIONAL_BRIDGES.get(id);
+        return project != null && matchesVersion(id, profile.version(project));
+    }
+
+    public static boolean nei() {
+        return supports("NotEnoughItems") && (!IntegrationProfile.selected()
+            .skipsUnreviewedIntegrations() || supports("CodeChickenCore"));
+    }
+
+    public static boolean bogo() {
+        return enabled() && supports("bogosorter");
+    }
+
+    public static boolean acceptsBogo(Map<String, String> remote) {
+        IntegrationProfile profile = IntegrationProfile.selected();
+        if (profile.skipsUnreviewedIntegrations()) {
+            // Forge can probe status before pre-init. Only compare optional bridges after local discovery.
+            Boolean local = localBogoBridge;
+            return local == null || local == profile.version("InventoryBogoSorter")
+                .equals(remote.get("bogosorter"));
+        }
+        return enabled() == remote.containsKey("bogosorter");
+    }
+
     public static void verifyVersions() {
         if (!enabled()) return;
         aePins = IntegrationProfile.selected()
@@ -28,6 +80,29 @@ public final class PackCompatibility {
                     .version("Applied-Energistics-2-Unofficial"));
         require("backhand", "Backhand");
         require("Baubles", "Baubles-Expanded");
+        // Unknown grave/restore formats cannot safely round-trip an expanded inventory.
+        if (Loader.isModLoaded("OpenBlocks") && IntegrationProfile.selected()
+            .skipsUnreviewedIntegrations()) {
+            require("OpenBlocks", "OpenBlocks");
+            require("OpenMods", "OpenModsLib");
+        }
+        if (IntegrationProfile.selected()
+            .skipsUnreviewedIntegrations()) {
+            aePins &= nei();
+            localBogoBridge = bogo();
+            OPTIONAL_BRIDGES.forEach((id, project) -> {
+                if (Loader.isModLoaded(id) && !supports(id)) DynamicInventory.LOG.warn(
+                    "Skipping Dynamic Inventory's {} integration. Installed {}, reviewed {}.",
+                    id,
+                    Loader.instance()
+                        .getIndexedModList()
+                        .get(id)
+                        .getVersion(),
+                    IntegrationProfile.selected()
+                        .version(project));
+            });
+            return;
+        }
         require("NotEnoughItems", "NotEnoughItems");
         require("bogosorter", "InventoryBogoSorter");
         if (Loader.isModLoaded("craftingtweaks")) require("craftingtweaks", "GregoryTweaksForCrafting");

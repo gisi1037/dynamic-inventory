@@ -111,8 +111,10 @@ public final class AutomaticInventoryRoutingFixtures {
         sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
         Item item = new Item();
         int checks = 0;
+        int entityId = 1;
         for (int capacity : new int[] { 27, 72, 216 }) for (boolean offhand : new boolean[] { false, true }) {
             Player player = (Player) unsafe.allocateInstance(Player.class);
+            player.setEntityId(entityId++); // Unsafe skips the ID used by the routing cache's weak keys.
             net.minecraft.entity.DataWatcher watcher = new net.minecraft.entity.DataWatcher(player);
             watcher.addObject(6, Float.valueOf(20));
             Field watched = net.minecraft.entity.Entity.class.getDeclaredField("dataWatcher");
@@ -203,6 +205,7 @@ public final class AutomaticInventoryRoutingFixtures {
                 AutomaticInventoryRouting.mergeSlot(inventory, new ItemStack(item, 8)) == 9,
                 "Closing machine restores player-layout Main");
             Player restored = (Player) unsafe.allocateInstance(Player.class);
+            restored.setEntityId(entityId++);
             Inventory restoredInventory = new Inventory(restored, capacity, offhand);
             restored.inventory = restoredInventory;
             restored.inventoryContainer = restored.openContainer = new Host();
@@ -354,12 +357,40 @@ public final class AutomaticInventoryRoutingFixtures {
                     .getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG)
                     .copy());
         check(InventorySlotLocks.locked(restored.inventory, raw), "Reopened player keeps the saved lock");
-        inventory.shape = inventory.shape.resized(inventory.shape.storageSlots() == 27 ? 28 : 27);
+        InventoryShape originalShape = inventory.shape;
+        inventory.shape = originalShape.resized(originalShape.storageSlots() == 27 ? 28 : 27);
         check(
             InventorySlotLocks.locked(inventory, inventory.shape.rawMainSlots()),
             "Armor stays locked when its raw index moves with resize");
         InventorySlotLocks.toggle(player, storageLock);
         check(!InventorySlotLocks.contains(player, storageLock), "Second toggle releases the slot");
+
+        inventory.shape = originalShape;
+        InventorySlotLocks.toggle(player, storageLock);
+        inventory.mainInventory[0] = null; // A deliberately reserved empty slot.
+        inventory.armorInventory[0] = new ItemStack(item);
+        if (inventory.shape.hasOffhand()) inventory.mainInventory[InventoryShape.OFFHAND_INDEX] = new ItemStack(item);
+        var occupied = InventorySlotLocks.occupiedFullLocks(player);
+        check(occupied.get(storageLock) && occupied.get(armorLock) && !occupied.get(0), "Record only occupied locks");
+        check(
+            !InventorySlotLocks.releaseDroppedLocks(player, (java.util.BitSet) occupied.clone()),
+            "A cancelled drop leaves full locks intact");
+        inventory.mainInventory[raw] = null;
+        inventory.armorInventory[0] = null;
+        check(InventorySlotLocks.releaseDroppedLocks(player, occupied), "Release locks on dropped stacks");
+        check(
+            !InventorySlotLocks.contains(player, storageLock) && !InventorySlotLocks.contains(player, armorLock)
+                && InventorySlotLocks.contains(player, 0),
+            "Only the emptied slots that contained items are unlocked");
+        if (inventory.shape.hasOffhand()) {
+            check(InventorySlotLocks.contains(player, offhandLock), "A retained offhand stack keeps its lock");
+            occupied = InventorySlotLocks.occupiedFullLocks(player);
+            inventory.mainInventory[InventoryShape.OFFHAND_INDEX] = null;
+            check(
+                InventorySlotLocks.releaseDroppedLocks(player, occupied)
+                    && !InventorySlotLocks.contains(player, offhandLock),
+                "An emptied offhand is unlocked independently of expanded storage");
+        }
     }
 
     private static void workbench(Player player, Inventory inventory, Item item) throws Exception {

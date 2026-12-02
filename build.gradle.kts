@@ -54,7 +54,11 @@ tasks.withType<WriteHostedInventoryArtifact>().configureEach {
     }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } })
 }
 val hostedArtifactManifest = inventoryProfile.map {
-    if (it == "gtnh-2.9.1") "hosted-inventory-artifact-2.9.1.txt" else "hosted-inventory-artifact.txt"
+    when (it) {
+        "gtnh-2.9.1", "gtnh-2.9.2" -> "hosted-inventory-artifact-${it.removePrefix("gtnh-")}.txt"
+        "daily-development" -> "hosted-inventory-artifact-daily-development.txt"
+        else -> "hosted-inventory-artifact.txt"
+    }
 }.orElse("hosted-inventory-artifact.txt")
 tasks.register<WriteHostedInventoryArtifact>("writeHostedInventoryArtifact") {
     artifacts.from(tasks.named("reobfJar"))
@@ -62,15 +66,17 @@ tasks.register<WriteHostedInventoryArtifact>("writeHostedInventoryArtifact") {
     receipt.set(layout.buildDirectory.file(hostedArtifactManifest.map { it.removeSuffix(".txt") + ".json" }))
 }
 
-if (inventoryProfile.orNull == "gtnh-2.9.1") {
-    val sharedClientLibraries = layout.buildDirectory.dir("libs/gtnh-2.9.1")
+val versionedInventoryProfile = inventoryProfile.orNull
+if (versionedInventoryProfile in setOf("gtnh-2.9.1", "gtnh-2.9.2", "daily-development")) {
+    val sharedClientLibraries = layout.buildDirectory.dir("libs/$versionedInventoryProfile")
     tasks.withType<Jar>().matching { it.name in setOf("jar", "reobfJar", "sourcesJar") }.configureEach {
         destinationDirectory.set(sharedClientLibraries)
     }
 
+    val sharedArtifactName = requireNotNull(versionedInventoryProfile).removePrefix("gtnh-")
     tasks.register<WriteHostedInventoryArtifact>("writeSharedClientInventoryArtifact") {
         artifacts.from(tasks.named("reobfJar"))
-        manifest.set(layout.buildDirectory.file("shared-client-inventory-artifact-2.9.1.txt"))
-        receipt.set(layout.buildDirectory.file("shared-client-inventory-artifact-2.9.1.json"))
+        manifest.set(layout.buildDirectory.file("shared-client-inventory-artifact-$sharedArtifactName.txt"))
+        receipt.set(layout.buildDirectory.file("shared-client-inventory-artifact-$sharedArtifactName.json"))
     }
 }

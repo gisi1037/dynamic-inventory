@@ -527,11 +527,51 @@ public final class HotbarBankFixtures {
             "The full lock returns with its item and releases the still-filtered destination");
         InventorySlotLocks.receive(player, new int[0], new int[0]);
 
+        inventory.mainInventory[0] = null;
+        inventory.mainInventory[bank] = stored;
+        InventorySlotLocks.toggleType(player, 0, stored);
+        HotbarBanks.exchange(player, 0, false);
+        check(
+            inventory.mainInventory[0] == null && inventory.mainInventory[bank] == stored,
+            "Respect leaves a compatible empty filter in the active hotbar untouched");
+        HotbarBanks.exchange(player, 0, true);
+        check(
+            inventory.mainInventory[0] == stored && inventory.mainInventory[bank] == null,
+            "Ignore allows the same matching stack into the filtered slot");
+        InventorySlotLocks.toggleType(player, 0, null);
+        InventorySlotLocks.toggleType(player, 9, stored);
+        HotbarBanks.exchange(player, 0, false);
+        check(
+            inventory.mainInventory[0] == stored && inventory.mainInventory[bank] == null,
+            "Respect also protects an empty filter in the stored hotbar");
+        InventorySlotLocks.toggleType(player, 9, null);
+        HotbarBanks.exchange(player, 0, true);
+
         Host container = new Host();
-        for (int logical : new int[] { 0, 1, 9, 40 })
+        for (int logical : new int[] { 0, 1, 9 })
             container.dynamicinventory$append(new Slot(inventory, inventory.shape.rawIndex(logical), 0, 0));
         int filtered = inventory.shape.rawIndex(40);
-        InventorySlotLocks.toggleType(player, 40, stored);
+        container.dynamicinventory$append(new Slot(inventory, filtered, 0, 0) {
+
+            @Override
+            public boolean func_111238_b() {
+                return false; // Filter targets remain available when their panel is scrolled away.
+            }
+        });
+        ItemStack example = stored.copy();
+        example.setStackDisplayName("Saved appearance");
+        InventorySlotLocks.toggleType(player, 40, example);
+        InventorySlotLocks.receive(
+            player,
+            new int[0],
+            InventorySlotLocks.typeSnapshot(player),
+            InventorySlotLocks.displaySnapshot(player));
+        check(
+            "Saved appearance".equals(
+                InventorySlotLocks.displayTemplate(player, 40)
+                    .getDisplayName())
+                && InventorySlotLocks.accepts(inventory, filtered, stored),
+            "Ghost samples retain NBT across lock snapshots without requiring it on matching items");
         inventory.mainInventory[1] = new ItemStack(subtypes, 7, 3);
         ItemStack moved = PlayerInventoryTransfers.transferToFilter(container, player, 1);
         check(
@@ -558,6 +598,28 @@ public final class HotbarBankFixtures {
                 && inventory.mainInventory[0].stackSize == 5
                 && inventory.mainInventory[filtered] == null,
             "A different subtype follows normal routing");
+        inventory.mainInventory[1] = new ItemStack(subtypes, 7, 3);
+        check(
+            PlayerInventoryTransfers.moveToFilter(container, player, container.getSlot(1), 2) == 2
+                && inventory.mainInventory[1].stackSize == 5
+                && inventory.mainInventory[filtered].stackSize == 2,
+            "A limited transfer refills a filter in an offscreen panel without moving the rest");
+
+        int refillRaw = inventory.shape.rawIndex(41);
+        Slot refill = new Slot(inventory, refillRaw, 0, 0);
+        container.dynamicinventory$append(refill);
+        InventorySlotLocks.toggleType(player, 41, example);
+        InventorySlotLocks.toggle(player, 1);
+        check(
+            PlayerInventoryTransfers.refillTemplate(player, refill) != null,
+            "An empty visible filter can be refilled");
+        check(
+            PlayerInventoryTransfers.refillFromInventory(container, player, refill, 3) == 2
+                && inventory.mainInventory[refillRaw].stackSize == 2
+                && inventory.mainInventory[filtered] == null
+                && inventory.mainInventory[1].stackSize == 5
+                && inventory.mainInventory[0].stackSize == 5,
+            "Refill finds offscreen matches, preserves locked items and skips other subtypes");
     }
 
     private static void same(ItemStack[] actual, ItemStack[] expected, String message) {

@@ -1,6 +1,10 @@
 package dev.gilbe.dynamicinventory.mixins.modularui2;
 
+import java.util.Objects;
+
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -11,10 +15,31 @@ import com.cleanroommc.modularui.widgets.TextWidget;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2PanelAccess;
+import dev.gilbe.dynamicinventory.compat.mui2.Mui2TextFrameAccess;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2TextSizing;
 
 @Mixin(value = TextWidget.class, remap = false)
-public abstract class Mui2TextLayoutMixin {
+public abstract class Mui2TextLayoutMixin implements Mui2TextFrameAccess {
+
+    @Shadow
+    private String lastText;
+    @Unique
+    private boolean dynamicinventory$sampled;
+
+    @Override
+    public boolean dynamicinventory$sampleText() {
+        String text = ((TextWidget<?>) (Object) this).getKey()
+            .getFormatted();
+        boolean changed = !Objects.equals(text, lastText);
+        lastText = text;
+        dynamicinventory$sampled = true;
+        return changed;
+    }
+
+    @Inject(method = { "checkString", "getTextForDefaultSize" }, at = @At("HEAD"), cancellable = true)
+    private void dynamicinventory$useFrameText(CallbackInfoReturnable<String> cir) {
+        if (dynamicinventory$sampled) cir.setReturnValue(lastText);
+    }
 
     @Inject(method = "getDefaultHeight", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$waitForTextWidth(CallbackInfoReturnable<Integer> cir) {

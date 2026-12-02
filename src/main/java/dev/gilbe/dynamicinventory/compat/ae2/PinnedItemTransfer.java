@@ -12,6 +12,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.cleanroommc.bogosorter.api.IBogoSortAPI;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.BaseActionSource;
@@ -32,17 +33,84 @@ import appeng.util.Platform;
 import appeng.util.inv.AdaptorIInventory;
 import appeng.util.inv.AdaptorPlayerInventory;
 import appeng.util.item.AEItemStack;
-import cpw.mods.fml.common.Loader;
+import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 import dev.gilbe.dynamicinventory.compat.mui2.PinsPlayerSlot;
+import dev.gilbe.dynamicinventory.container.OpenInventorySlots;
+import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
 import dev.gilbe.dynamicinventory.inventory.AutomaticInventoryRouting;
 import dev.gilbe.dynamicinventory.inventory.HotbarBanks;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
+import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
 import dev.gilbe.dynamicinventory.network.AePinsChannel;
 import dev.gilbe.dynamicinventory.network.AePinsChannel.Transfer;
 
 public final class PinnedItemTransfer {
 
     private PinnedItemTransfer() {}
+
+    public static int refillFilter(EntityPlayerMP player, Container container, Slot target, ItemStack template,
+        int amount) {
+        if (!(container instanceof ContainerMEMonitorable terminal)
+            || terminal.getTarget() instanceof PortableCellViewer)
+            return WirelessPinsFeed.refillFilter(player, target, template, amount);
+        if (!terminal.isPowered() || !(terminal.getActionSource() instanceof PlayerSource source) || source.via == null)
+            return 0;
+        var node = source.via.getActionableNode();
+        if (node == null || node.getGrid() == null) return 0;
+        ISecurityGrid security = node.getGrid()
+            .getCache(ISecurityGrid.class);
+        if (security == null || !security.hasPermission(player, SecurityPermissions.EXTRACT)) return 0;
+        if (terminal.getTarget() instanceof ITerminalTypeFilterProvider filter && !filter.getTypeFilter(player)
+            .getBoolean(
+                AEItemStack.create(template)
+                    .getStackType()))
+            return 0;
+        return refillFromMonitor(
+            player,
+            target,
+            template,
+            amount,
+            terminal.getPowerSource(),
+            terminal.getItemMonitor(),
+            source);
+    }
+
+    static int refillFromMonitor(EntityPlayerMP player, Slot target, ItemStack template, int amount,
+        IEnergySource power, IMEMonitor<IAEItemStack> monitor, PlayerSource source) {
+        if (power == null || monitor == null) return 0;
+        ItemStack existing = target.getStack();
+        var key = AEItemStack.create(existing == null ? template : existing);
+        var storage = monitor.getStorageList();
+        var exact = storage.findPrecise(key);
+        int moved = refillFromStack(player, target, amount, power, monitor, source, exact);
+        if (existing != null || moved > 0) return moved;
+        for (IAEItemStack candidate : storage.findFuzzy(key, FuzzyMode.IGNORE_ALL)) {
+            if (key.isSameType(candidate)) continue;
+            moved = refillFromStack(player, target, amount, power, monitor, source, candidate);
+            if (moved > 0) return moved;
+        }
+        return 0;
+    }
+
+    private static int refillFromStack(EntityPlayerMP player, Slot target, int amount, IEnergySource power,
+        IMEMonitor<IAEItemStack> monitor, PlayerSource source, IAEItemStack candidate) {
+        if (candidate == null || candidate.getStackSize() <= 0) return 0;
+        ItemStack item = candidate.getItemStack();
+        int room = (int) Math
+            .min(Math.min(amount, candidate.getStackSize()), PlayerInventoryTransfers.refillRoom(player, target, item));
+        if (room <= 0) return 0;
+        var extracted = Platform.poweredExtraction(
+            power,
+            monitor,
+            candidate.copy()
+                .setStackSize(room),
+            source);
+        if (extracted == null || extracted.getStackSize() <= 0) return 0;
+        int count = (int) extracted.getStackSize();
+        int moved = PlayerInventoryTransfers.insertRefill(player, target, extracted.getItemStack(), count);
+        if (moved < count) restoreExtraction(player, monitor, source, extracted.setStackSize(count - moved));
+        return moved;
+    }
 
     public static void fromTerminal(EntityPlayerMP player, ContainerMEMonitorable terminal, int index,
         Transfer operation, int argument, byte[] expected) {
@@ -87,13 +155,17 @@ public final class PinnedItemTransfer {
         apply(player, terminal, pin, operation, argument, terminal.getPowerSource(), monitor, source, null, null);
     }
 
-    public static void moveNativePanel(EntityPlayerMP player, AEBaseContainer container, int[] slots) {
+    public static void moveNativePanel(EntityPlayerMP player, AEBaseContainer container, int[] slots, int clicked) {
         for (int id : slots) {
             Slot slot = container.getSlot(id);
             if (slot instanceof AppEngSlot ae && ae.isPlayerSide()
                 && slot.getHasStack()
                 && slot.canTakeStack(player)
-                && !bogoPinned(player, container, slot)) container.transferStackInSlot(player, id);
+                && !bogoPinned(player, container, slot)
+                && !keptInFilter(player, slot, clicked)) {
+                PlayerInventoryTransfers.moveToFilter(container, player, slot, Integer.MAX_VALUE);
+                if (slot.getHasStack()) container.transferStackInSlot(player, id);
+            }
         }
     }
 
@@ -109,7 +181,7 @@ public final class PinnedItemTransfer {
             case SCROLL_ITEMS -> argument < 0;
             case PICKUP, SPLIT -> player.inventory.getItemStack() != null;
             case DEPOSIT_SLOT, SCROLL_DEPOSIT_SLOT, DEPOSIT_ALL, DEPOSIT_TERMINAL_ALL, SPACE_PANEL -> true;
-            case STACK, ALL, CRAFT, SCROLL_WITHDRAW_SLOT -> false;
+            case STACK, ALL, CRAFT, SCROLL_WITHDRAW_SLOT, FILL_OPEN_INVENTORY -> false;
         };
         return insert ? SecurityPermissions.INJECT : SecurityPermissions.EXTRACT;
     }
@@ -132,7 +204,7 @@ public final class PinnedItemTransfer {
         ItemStack cursor = player.inventory.getItemStack();
         return switch (operation) {
             case SCROLL_ITEMS -> argument > 0 ? withdraw(player, pin, argument, power, monitor, source)
-                : returnItems(player, container, pin, -argument, power, monitor, source, protectedItem);
+                : returnItems(player, container, pin, -argument, power, monitor, source, protectedItem, -1);
             case STACK -> withdraw(player, pin, maxStack, power, monitor, source);
             case ALL -> withdraw(
                 player,
@@ -146,19 +218,16 @@ public final class PinnedItemTransfer {
                 int slot = operation == Transfer.DEPOSIT_SLOT ? argument : AePinsChannel.scrollSlot(argument);
                 int amount = operation == Transfer.DEPOSIT_SLOT ? Integer.MAX_VALUE
                     : AePinsChannel.scrollAmount(argument);
-                yield cursor == null && slot < container.inventorySlots.size()
-                    && returnFromSlot(
-                        player,
-                        container.getSlot(slot),
-                        pin,
-                        amount,
-                        power,
-                        monitor,
-                        source,
-                        protectedItem) > 0;
+                if (cursor != null || slot >= container.inventorySlots.size()) yield false;
+                Slot target = container.getSlot(slot);
+                int local = returnToFilter(player, container, target, pin, amount, protectedItem);
+                yield returnFromSlot(player, target, pin, amount - local, power, monitor, source, protectedItem) + local
+                    > 0;
             }
             case SCROLL_WITHDRAW_SLOT -> cursor == null
                 && withdrawToSlot(player, container, pin, argument, power, monitor, source);
+            case FILL_OPEN_INVENTORY -> cursor == null && !(container instanceof ContainerMEMonitorable)
+                && fillOpenInventory(player, container, pin, power, monitor, source);
             case DEPOSIT_ALL, DEPOSIT_TERMINAL_ALL -> cursor == null && argument < container.inventorySlots.size()
                 && playerIndex(player, container.getSlot(argument)) >= 0
                 && container.getSlot(argument)
@@ -166,12 +235,21 @@ public final class PinnedItemTransfer {
                 && pin.isSameType(
                     container.getSlot(argument)
                         .getStack())
-                && returnItems(player, container, pin, Integer.MAX_VALUE, power, monitor, source, protectedItem);
+                && returnItems(
+                    player,
+                    container,
+                    pin,
+                    Integer.MAX_VALUE,
+                    power,
+                    monitor,
+                    source,
+                    protectedItem,
+                    argument);
             case SPACE_PANEL -> cursor == null && panel != null
                 && pin.isSameType(
                     container.getSlot(argument)
                         .getStack())
-                && returnPanel(player, container, pin, panel, power, monitor, source, protectedItem);
+                && returnPanel(player, container, pin, panel, power, monitor, source, protectedItem, argument);
             case SCROLL_CURSOR, PICKUP, SPLIT -> cursorTransfer(
                 player,
                 pin,
@@ -188,13 +266,16 @@ public final class PinnedItemTransfer {
     }
 
     private static boolean returnPanel(EntityPlayerMP player, Container container, IAEItemStack pin, int[] panel,
-        IEnergySource power, IMEMonitor<IAEItemStack> monitor, BaseActionSource source, ItemStack protectedItem) {
+        IEnergySource power, IMEMonitor<IAEItemStack> monitor, BaseActionSource source, ItemStack protectedItem,
+        int clicked) {
         boolean moved = false;
         for (int id : panel) {
             Slot slot = container.getSlot(id);
-            if (!bogoPinned(player, container, slot))
+            if (!bogoPinned(player, container, slot) && !keptInFilter(player, slot, clicked)) {
+                moved |= returnToFilter(player, container, slot, pin, Integer.MAX_VALUE, protectedItem) > 0;
                 moved |= returnFromSlot(player, slot, pin, Integer.MAX_VALUE, power, monitor, source, protectedItem)
                     > 0;
+            }
         }
         return moved;
     }
@@ -237,11 +318,33 @@ public final class PinnedItemTransfer {
             source);
         if (extracted == null || extracted.getStackSize() <= 0) return false;
         ItemStack leftover = inventory.addItems(extracted.getItemStack());
-        if (leftover != null) {
-            IAEItemStack returned = monitor.injectItems(AEItemStack.create(leftover), Actionable.MODULATE, source);
-            if (returned != null && returned.getStackSize() > 0) Platform.handleLeftover(player, returned);
-        }
+        if (leftover != null) restoreExtraction(player, monitor, source, AEItemStack.create(leftover));
         return true;
+    }
+
+    private static boolean fillOpenInventory(EntityPlayerMP player, Container container, IAEItemStack pin,
+        IEnergySource power, IMEMonitor<IAEItemStack> monitor, BaseActionSource source) {
+        var targets = OpenInventorySlots.depositTargets(player, container);
+        int room = OpenInventorySlots.insert(targets, pin.getItemStack(), Integer.MAX_VALUE, true);
+        if (room == 0) return false;
+        IAEItemStack extracted = Platform.poweredExtraction(
+            power,
+            monitor,
+            pin.copy()
+                .setStackSize(room),
+            source);
+        if (extracted == null || extracted.getStackSize() <= 0) return false;
+        int count = (int) extracted.getStackSize();
+        int moved = OpenInventorySlots.insert(targets, extracted.getItemStack(), count, false);
+        if (moved < count) restoreExtraction(player, monitor, source, extracted.setStackSize(count - moved));
+        if (moved > 0) container.detectAndSendChanges();
+        return true;
+    }
+
+    private static void restoreExtraction(EntityPlayerMP player, IMEMonitor<IAEItemStack> monitor,
+        BaseActionSource source, IAEItemStack leftover) {
+        IAEItemStack returned = monitor.injectItems(leftover, Actionable.MODULATE, source);
+        if (returned != null && returned.getStackSize() > 0) Platform.handleLeftover(player, returned);
     }
 
     private static boolean withdrawToSlot(EntityPlayerMP player, Container container, IAEItemStack pin, int argument,
@@ -310,15 +413,33 @@ public final class PinnedItemTransfer {
     }
 
     private static boolean returnItems(EntityPlayerMP player, Container container, IAEItemStack pin, int amount,
-        IEnergySource power, IMEMonitor<IAEItemStack> monitor, BaseActionSource source, ItemStack protectedItem) {
+        IEnergySource power, IMEMonitor<IAEItemStack> monitor, BaseActionSource source, ItemStack protectedItem,
+        int clicked) {
         Slot[] ordered = sourceSlots(player, container, amount != Integer.MAX_VALUE);
         int remaining = amount;
         for (Slot slot : ordered) {
-            if (slot != null)
+            if (slot != null && (clicked < 0 || !keptInFilter(player, slot, clicked))) {
+                if (clicked >= 0) remaining -= returnToFilter(player, container, slot, pin, remaining, protectedItem);
                 remaining -= returnFromSlot(player, slot, pin, remaining, power, monitor, source, protectedItem);
+            }
             if (remaining == 0) break;
         }
         return remaining < amount;
+    }
+
+    private static boolean keptInFilter(EntityPlayer player, Slot slot, int clicked) {
+        if (slot.slotNumber == clicked || !slot.getHasStack()) return false;
+        int index = InventorySlotLocks.index(player.inventory, slot);
+        return InventorySlotLocks.template(player, index) != null
+            && InventorySlotLocks.permits(player, index, slot.getStack());
+    }
+
+    private static int returnToFilter(EntityPlayerMP player, Container container, Slot slot, IAEItemStack pin,
+        int amount, ItemStack protectedItem) {
+        ItemStack stack = slot.getStack();
+        return stack != null && stack != protectedItem && pin.isSameType(stack)
+            ? PlayerInventoryTransfers.moveToFilter(container, player, slot, amount)
+            : 0;
     }
 
     public static Slot[] sourceSlots(EntityPlayer player, Container container, boolean mainOnly) {
@@ -360,7 +481,8 @@ public final class PinnedItemTransfer {
 
     public static int playerIndex(EntityPlayer player, Slot slot) {
         if (slot.inventory != player.inventory
-            && (!Loader.isModLoaded("modularui2") || !PinsPlayerSlot.belongsTo(slot, player.inventory))) return -1;
+            && (!PackCompatibility.supports("modularui2") || !PinsPlayerSlot.belongsTo(slot, player.inventory)))
+            return -1;
         int raw = slot.getSlotIndex();
         return HotbarBanks.isReserved(player.inventory, raw) ? -1
             : InventoryLayout.of(player.inventory)

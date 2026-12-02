@@ -34,7 +34,7 @@ public abstract class NeiPanelOverlapMixin {
     @Unique
     private long dynamicinventory$generation;
     @Unique
-    private Rect dynamicinventory$pins, dynamicinventory$hotbars;
+    private Rect dynamicinventory$pins, dynamicinventory$hotbars, dynamicinventory$fluids;
 
     @Shadow
     protected abstract void updateGuiOverlapSlots(GuiContainer gui);
@@ -59,9 +59,15 @@ public abstract class NeiPanelOverlapMixin {
     }
 
     @Unique
+    private static Rect dynamicinventory$fluids(GuiScreen gui) {
+        return dev.gilbe.dynamicinventory.client.FluidSlotsView.bounds(gui);
+    }
+
+    @Unique
     private static boolean dynamicinventory$needsFullScan(GuiScreen gui) {
         return dynamicinventory$revision(gui) != 0 || dynamicinventory$pins(gui) != null
-            || dynamicinventory$hotbars(gui) != null;
+            || dynamicinventory$hotbars(gui) != null
+            || dynamicinventory$fluids(gui) != null;
     }
 
     @Unique
@@ -105,9 +111,11 @@ public abstract class NeiPanelOverlapMixin {
     private void dynamicinventory$invalidate(GuiContainer gui, CallbackInfo ci) {
         long generation = dynamicinventory$revision(gui);
         Rect pins = dynamicinventory$pins(gui), hotbars = dynamicinventory$hotbars(gui);
+        Rect fluids = dynamicinventory$fluids(gui);
         if (generation != dynamicinventory$generation || generation != 0 && gui != dynamicinventory$screen
             || !dynamicinventory$sameBounds(dynamicinventory$pins, pins)
-            || !dynamicinventory$sameBounds(dynamicinventory$hotbars, hotbars)) {
+            || !dynamicinventory$sameBounds(dynamicinventory$hotbars, hotbars)
+            || !dynamicinventory$sameBounds(dynamicinventory$fluids, fluids)) {
             updateGuiOverlapSlots(gui);
             onGridChanged();
         }
@@ -115,5 +123,6 @@ public abstract class NeiPanelOverlapMixin {
         dynamicinventory$screen = gui;
         dynamicinventory$pins = pins;
         dynamicinventory$hotbars = hotbars;
+        dynamicinventory$fluids = fluids;
     }
 }

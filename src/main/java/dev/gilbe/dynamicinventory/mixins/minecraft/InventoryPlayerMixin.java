@@ -1,7 +1,9 @@
 package dev.gilbe.dynamicinventory.mixins.minecraft;
 
 import java.util.Arrays;
+import java.util.BitSet;
 
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -15,12 +17,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+
 import dev.gilbe.dynamicinventory.compat.BackhandCompatibility;
 import dev.gilbe.dynamicinventory.inventory.AutomaticInventoryRouting;
 import dev.gilbe.dynamicinventory.inventory.ExpandedInventoryAccess;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 import dev.gilbe.dynamicinventory.inventory.InventoryShape;
 import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
+import dev.gilbe.dynamicinventory.network.InventoryLockSync;
 import dev.gilbe.dynamicinventory.persistence.InventoryCodec;
 
 /** Expanded backing storage. Vanilla array-length-based access, pickup and ticking remain in use. */
@@ -52,6 +58,20 @@ public class InventoryPlayerMixin implements ExpandedInventoryAccess {
     @Inject(method = "isItemValidForSlot", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$denyInsertion(int raw, ItemStack item, CallbackInfoReturnable<Boolean> result) {
         if (!InventorySlotLocks.accepts((InventoryPlayer) (Object) this, raw, item)) result.setReturnValue(false);
+    }
+
+    @WrapMethod(method = "dropAllItems")
+    private void dynamicinventory$releaseDroppedLocks(Operation<Void> original) {
+        InventoryPlayer inventory = (InventoryPlayer) (Object) this;
+        if (!(inventory.player instanceof EntityPlayerMP player) || player.inventory != inventory) {
+            original.call();
+            return;
+        }
+        // The Thaumic Horizons revival drops inventory directly and may keep the same player entity.
+        BitSet occupied = InventorySlotLocks.occupiedFullLocks(player);
+        original.call();
+        if (InventorySlotLocks.releaseDroppedLocks(player, occupied) && player.playerNetServerHandler != null)
+            InventoryLockSync.send(player);
     }
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(

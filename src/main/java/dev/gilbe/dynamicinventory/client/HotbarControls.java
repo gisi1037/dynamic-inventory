@@ -101,12 +101,13 @@ public final class HotbarControls {
                 .reconcile(player, reply.sequence, reply.revision, reply.next, reply.slots, reply.stacks, reply.locks));
     }
 
-    public static void receiveLocks(INetHandler connection, int[] locks, int[] types) {
+    public static void receiveLocks(INetHandler connection, int[] locks, int[] types,
+        net.minecraft.nbt.NBTTagCompound samples) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayer player = mc.thePlayer;
         queue(
             player,
-            () -> { if (mc.getNetHandler() == connection) InventorySlotLocks.receive(player, locks, types); });
+            () -> { if (mc.getNetHandler() == connection) InventorySlotLocks.receive(player, locks, types, samples); });
     }
 
     public static void swap(int row) {

@@ -162,7 +162,7 @@ public final class AePinsPrediction {
             case DEPOSIT_ALL, DEPOSIT_TERMINAL_ALL -> cursor == null ? depositSlots(item, Integer.MAX_VALUE, false) : 0;
             case SPACE_PANEL -> cursor == null ? depositPanel(move) : 0;
             case PICKUP, SPLIT, SCROLL_CURSOR -> moveCursor(item, move.action, argument, available, max);
-            case CRAFT -> 0;
+            case CRAFT, FILL_OPEN_INVENTORY -> 0;
         };
         if (move.action != Transfer.DEPOSIT_TERMINAL_ALL) stock.put(key, Math.max(0, available + moved));
     }

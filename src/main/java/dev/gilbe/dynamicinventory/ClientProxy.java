@@ -7,7 +7,6 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraftforge.common.MinecraftForge;
 
 import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
@@ -24,8 +23,15 @@ import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 public class ClientProxy extends CommonProxy {
 
     @Override
-    public void receiveInventoryLocks(net.minecraft.network.INetHandler connection, int[] locks, int[] types) {
-        dev.gilbe.dynamicinventory.client.HotbarControls.receiveLocks(connection, locks, types);
+    public void receiveInventoryLocks(net.minecraft.network.INetHandler connection, int[] locks, int[] types,
+        net.minecraft.nbt.NBTTagCompound samples) {
+        dev.gilbe.dynamicinventory.client.HotbarControls.receiveLocks(connection, locks, types, samples);
+    }
+
+    @Override
+    public void receiveFluidSlots(net.minecraft.network.INetHandler connection,
+        net.minecraft.nbt.NBTTagCompound contents) {
+        dev.gilbe.dynamicinventory.client.PlayerInventoryScreen.receiveFluidSlots(connection, contents);
     }
 
     @Override
@@ -99,6 +105,7 @@ public class ClientProxy extends CommonProxy {
                 .getResourceManager());
         MinecraftForge.EVENT_BUS.register(new PlayerInventoryEvents());
         MinecraftForge.EVENT_BUS.register(new dev.gilbe.dynamicinventory.client.PanelSettingsOverlay());
+        MinecraftForge.EVENT_BUS.register(new dev.gilbe.dynamicinventory.client.FluidSlotsView());
         if (PackCompatibility.aePinnedPanel()) {
             var pins = dev.gilbe.dynamicinventory.client.AePinnedPanel.instance();
             MinecraftForge.EVENT_BUS.register(pins);
@@ -111,7 +118,7 @@ public class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance()
             .bus()
             .register(editor);
-        if (Loader.isModLoaded("modularui2")) {
+        if (PackCompatibility.supports("modularui2")) {
             try {
                 Object inputEvents = Class.forName("dev.gilbe.dynamicinventory.client.Mui2PendingInputEvents")
                     .getDeclaredConstructor()
@@ -136,7 +143,7 @@ public class ClientProxy extends CommonProxy {
             .bus()
             .register(new dev.gilbe.dynamicinventory.client.SlotLockControls.Lifecycle());
         dev.gilbe.dynamicinventory.client.MainInventoryRoutingClient.initialize();
-        if (Loader.isModLoaded("NotEnoughItems")) hideLegacyController();
+        if (PackCompatibility.nei()) hideLegacyController();
         if (PackCompatibility.enabled()) PackClientCompatibility.initialize();
     }
 

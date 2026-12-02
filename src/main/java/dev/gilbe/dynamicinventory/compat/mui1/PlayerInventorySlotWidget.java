@@ -2,10 +2,13 @@ package dev.gilbe.dynamicinventory.compat.mui1;
 
 import java.io.IOException;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.network.PacketBuffer;
 
 import com.gtnewhorizons.modularui.common.widget.SlotWidget;
 
+import dev.gilbe.dynamicinventory.client.FluidSlotsView;
 import dev.gilbe.dynamicinventory.client.SlotLockControls;
 
 /** Uses a separate visibility packet so scrolling cannot overwrite explicit slot restrictions. */
@@ -34,6 +37,9 @@ public final class PlayerInventorySlotWidget extends SlotWidget {
     @Override
     public ClickResult onClick(int button, boolean doubleClick) {
         if (isClient() && SlotLockControls.toggle(playerSlot, button)) return ClickResult.ACCEPT;
+        if (isClient() && GuiScreen.isShiftKeyDown()
+            && FluidSlotsView.shiftClick(Minecraft.getMinecraft().currentScreen, playerSlot, button))
+            return ClickResult.ACCEPT;
         return super.onClick(button, doubleClick);
     }
 
@@ -61,7 +67,7 @@ public final class PlayerInventorySlotWidget extends SlotWidget {
         return this;
     }
 
-    private void setViewportVisible(boolean visible) {
+    void setViewportVisible(boolean visible) {
         if (viewportVisible == visible) return;
         viewportVisible = visible;
         playerSlot.setViewportVisible(visible);

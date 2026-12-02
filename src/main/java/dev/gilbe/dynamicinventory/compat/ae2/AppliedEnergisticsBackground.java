@@ -10,7 +10,7 @@ public final class AppliedEnergisticsBackground {
     private static final int INTERFACE_BROWSER_WIDTH = 209;
     private static final int INTERFACE_INVENTORY_HEIGHT = 98;
     private static final int INTERFACE_FRAME_BOTTOM = 4;
-    private static final int ARCANE_ASSEMBLER_WIDTH = 234;
+    private static final int ARCANE_ASSEMBLER_WIDTH = 176;
     private static final String ADVANCED_LEVEL_EMITTER = "appeng.client.gui.implementations.GuiAdvancedLevelEmitter";
 
     private AppliedEnergisticsBackground() {}
@@ -93,7 +93,6 @@ public final class AppliedEnergisticsBackground {
     }
 
     public static int mainContentRight(String guiClass, int inset) {
-        if (ThaumicEnergisticsCompatibility.ASSEMBLER.equals(guiClass)) return ARCANE_ASSEMBLER_WIDTH - inset;
         return isMonitorable(guiClass) || isInterfaceTerminal(guiClass) ? mainSheetWidth(guiClass, 195) - inset
             : mainContentRight(inset);
     }
@@ -121,11 +120,17 @@ public final class AppliedEnergisticsBackground {
     public static int[] clip(String guiClass, int left, int top, int nativeWidth, int nativeHeight, int playerTop,
         int inset, int x, int y, int u, int v, int width, int height) {
         if (ThaumicEnergisticsCompatibility.ASSEMBLER.equals(guiClass)) {
-            // The 176px left sheet meets the separate armor strip flush. Keep that seam while
-            // removing the old player inventory and the regular tool grid baked into the wide sheet.
-            if (x == left && y == top && u == 0 && v == 0 && height == nativeHeight)
-                return new int[] { x + inset, y + inset, u + inset, v + inset,
-                    Math.min(width, ARCANE_ASSEMBLER_WIDTH - inset) - inset, playerTop - inset };
+            // A standard tool makes Thaumic Energistics draw one wide sheet. With an advanced
+            // tool or no tool it draws the same equipment strip as a separate rectangle.
+            if (x == left && y == top && u == 0 && v == 0 && height == nativeHeight) return new int[] { x + inset,
+                y + inset, u + inset, v + inset, Math.min(width, mainContentRight(inset)) - inset, playerTop - inset };
+            if (x == left + ARCANE_ASSEMBLER_WIDTH && y == top
+                && u == ARCANE_ASSEMBLER_WIDTH
+                && v == 0
+                && width == 58
+                && height == 104
+                || x == left + 179 && y == top + 129 && u == 0 && v == 0 && width == 104 && height == 104)
+                return new int[] { x, y, u, v, 0, 0 };
             return null;
         }
         if (isInterfaceTerminal(guiClass)) {

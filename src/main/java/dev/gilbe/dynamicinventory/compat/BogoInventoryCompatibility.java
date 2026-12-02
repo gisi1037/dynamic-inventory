@@ -10,7 +10,6 @@ import com.cleanroommc.bogosorter.api.IBogoSortAPI;
 import com.cleanroommc.bogosorter.api.ISortingContextBuilder;
 import com.cleanroommc.bogosorter.mixins.early.minecraft.SlotAccessor;
 
-import cpw.mods.fml.common.Loader;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 import tconstruct.tools.gui.ChestSlot;
 import tconstruct.tools.inventory.CraftingStationContainer;
@@ -22,7 +21,7 @@ public final class BogoInventoryCompatibility {
 
     public static void initialize() {
         dev.gilbe.dynamicinventory.network.PanelSortRequest.initialize();
-        if (!Loader.isModLoaded("TConstruct")) return;
+        if (!PackCompatibility.supports("TConstruct")) return;
         IBogoSortAPI.getInstance()
             .addCompat(CraftingStationContainer.class, BogoInventoryCompatibility::addChestGroup);
     }

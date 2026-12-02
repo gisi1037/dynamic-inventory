@@ -62,6 +62,23 @@ public final class AePinsRequestFixtures {
         } finally {
             bytes.release();
         }
+        request.kind = 5 + Transfer.FILL_OPEN_INVENTORY.ordinal();
+        request.sequence = 0;
+        var fill = Unpooled.buffer();
+        try {
+            request.toBytes(fill);
+            var decoded = new AePinsChannel.Request();
+            decoded.fromBytes(fill);
+            if (decoded.kind != request.kind || decoded.windowId != 7
+                || decoded.epoch != 3
+                || decoded.index != 4
+                || !Arrays.equals(identity, decoded.expected)
+                || decoded.argument != 0
+                || decoded.slots != null)
+                throw new AssertionError("Pin fill must bind to the open window and pin without client slot targets");
+        } finally {
+            fill.release();
+        }
         liveCrafting();
         System.out
             .println("PASS AE2 pin identity, live craft fallback, stale NBT rejection, scoped request and truncation");

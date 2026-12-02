@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 
 import dev.gilbe.dynamicinventory.compat.PanelSortScope;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
+import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
 import dev.gilbe.dynamicinventory.inventory.AutomaticInventoryRouting;
 import dev.gilbe.dynamicinventory.inventory.HotbarBanks;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
@@ -46,8 +47,11 @@ public abstract class BogoBulkTransferMixin {
             target = "Lcom/cleanroommc/bogosorter/common/sort/GuiSortingContext;getSlotGroup(I)Lcom/cleanroommc/bogosorter/common/sort/SlotGroup;"))
     private static SlotGroup dynamicinventory$sourceGroup(SlotGroup original,
         @Local(argsOnly = true) Container container, @Local(argsOnly = true) SlotAccessor source,
-        @Local(argsOnly = true) boolean sameItemOnly) {
+        @Local(argsOnly = true) EntityPlayer player) {
         if (original != null) return original;
+        if (InventorySlotLocks.hasTypeLocks(player)
+            && PlayerInventoryTransfers.ordinarySource(player, container.getSlot(source.getSlotNumber())))
+            return new SlotGroup(true, false, Collections.singletonList(source), 1);
         ContainerInventoryRegion binding = ContainerInventoryRegion.of(container);
         if (binding == null || binding.logical(source.getSlotNumber()) < InventoryShape.HOTBAR_SLOTS) return null;
         return new SlotGroup(true, false, Collections.singletonList(source), 1);
@@ -84,15 +88,21 @@ public abstract class BogoBulkTransferMixin {
         @Local(argsOnly = true) EntityPlayer player, @Local(argsOnly = true) Container container,
         @Local(argsOnly = true) SlotAccessor source, @Local(argsOnly = true) boolean sameItemOnly) {
         ContainerInventoryRegion binding = ContainerInventoryRegion.of(container);
-        if (binding == null || binding.inventory != player.inventory)
-            return sameItemOnly ? original : PanelSortScope.filter(original);
-        int logical = binding.logical(source.getSlotNumber());
-        if (logical < InventoryShape.HOTBAR_SLOTS) return sameItemOnly ? original : PanelSortScope.filter(original);
-        int raw = InventoryLayout.of(binding.inventory)
-            .rawIndex(logical);
-        if (HotbarBanks.isReserved(binding.inventory, raw)) return Collections.emptyList();
-        List<SlotAccessor> storage = dynamicinventory$storage(container, binding, player, false);
-        return sameItemOnly ? storage : PanelSortScope.filter(storage);
+        List<SlotAccessor> sources = original;
+        if (binding != null && binding.inventory == player.inventory) {
+            int logical = binding.logical(source.getSlotNumber());
+            if (logical >= InventoryShape.HOTBAR_SLOTS) {
+                int raw = InventoryLayout.of(binding.inventory)
+                    .rawIndex(logical);
+                if (HotbarBanks.isReserved(binding.inventory, raw)) return Collections.emptyList();
+                sources = dynamicinventory$storage(container, binding, player, false);
+            }
+        }
+        if (!sameItemOnly) return PanelSortScope.filter(sources);
+        if (!InventorySlotLocks.hasTypeLocks(player)) return sources;
+        List<SlotAccessor> eligible = new ArrayList<>(sources);
+        eligible.removeIf(slot -> slot.getSlotNumber() != source.getSlotNumber() && PanelSortScope.typeFiltered(slot));
+        return eligible;
     }
 
     @ModifyExpressionValue(
@@ -103,6 +113,7 @@ public abstract class BogoBulkTransferMixin {
     private static List<SlotAccessor> dynamicinventory$destinations(List<SlotAccessor> original,
         @Local(argsOnly = true) EntityPlayer player, @Local(argsOnly = true) Container container,
         @Local(argsOnly = true) SlotAccessor source, @Local(argsOnly = true) boolean sameItemOnly) {
+        if (dynamicinventory$filterOnly(original, player, source)) return Collections.emptyList();
         if (original == null) return null;
         if (!sameItemOnly) return PanelSortScope.automaticTargets(original);
         if (BogoSortAPI.isPlayerSlot(source)) return original;
@@ -110,6 +121,23 @@ public abstract class BogoBulkTransferMixin {
         return binding != null && binding.inventory == player.inventory
             ? dynamicinventory$storage(container, binding, player, true)
             : PanelSortScope.automaticTargets(original);
+    }
+
+    @ModifyExpressionValue(
+        method = "moveItemStack",
+        at = @At(
+            value = "INVOKE",
+            target = "Lcom/cleanroommc/bogosorter/ShortcutHandler;getShortcutTargetSlots(Lcom/cleanroommc/bogosorter/mixins/early/minecraft/SlotAccessor;Lcom/cleanroommc/bogosorter/common/sort/GuiSortingContext;Ljava/util/List;)Ljava/util/List;"))
+    private static List<SlotAccessor> dynamicinventory$singleFilterOnly(List<SlotAccessor> original,
+        @Local(argsOnly = true) EntityPlayer player, @Local(argsOnly = true) SlotAccessor source) {
+        return dynamicinventory$filterOnly(original, player, source) ? Collections.emptyList() : original;
+    }
+
+    @Unique
+    private static boolean dynamicinventory$filterOnly(List<SlotAccessor> slots, EntityPlayer player,
+        SlotAccessor source) {
+        return InventorySlotLocks.hasTypeLocks(player) && (slots == null || slots.stream()
+            .anyMatch(slot -> slot.getSlotNumber() == source.getSlotNumber()));
     }
 
     // The single-item shortcut has native sortable and fallback branches. Each removes pins before
@@ -158,6 +186,7 @@ public abstract class BogoBulkTransferMixin {
     private static ItemStack dynamicinventory$insertIntoPlayer(Container container, List<SlotAccessor> slots,
         ItemStack stack, EntityPlayer player,
         java.util.function.BiFunction<List<SlotAccessor>, ItemStack, ItemStack> insert) {
+        if (PlayerInventoryTransfers.mergeIntoFilters(container, player, stack) && stack.stackSize == 0) return null;
         InventoryShape shape = InventoryLayout.of(player.inventory);
         java.util.function.ToIntFunction<SlotAccessor> index = slot -> InventorySlotLocks
             .index(player.inventory, container.getSlot(slot.getSlotNumber()));

@@ -50,7 +50,7 @@ public class DynamicInventory {
         // Forge also calls this for server-list status probes, which contain ordinary mod versions.
         // Bare versions are not negotiable: CapacityLoginMixin requires protocol + digest on the real handshake.
         boolean compatible = (remoteStorage >= 0 || statusVersion)
-            && (!BackhandCompatibility.enabled() || PackCompatibility.enabled() == versions.containsKey("bogosorter"))
+            && (!BackhandCompatibility.enabled() || PackCompatibility.acceptsBogo(versions))
             && (BackhandCompatibility.enabled() ? BackhandCompatibility.supportedVersion()
                 .equals(versions.get("backhand")) : !versions.containsKey("backhand"));
         return compatible;

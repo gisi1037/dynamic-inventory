@@ -16,6 +16,7 @@ public final class InventorySlotLocks {
 
     private static final String TAG = "dynamicinventorySlotLocks";
     private static final String TYPES = "dynamicinventorySlotTypes";
+    private static final String DISPLAY = "display";
     private static final int ARMOR = InventoryShape.MAX_STORAGE + InventoryShape.HOTBAR_SLOTS;
     private static final int OFFHAND = ARMOR + InventoryShape.ARMOR_SLOTS;
     public static final int LIMIT = OFFHAND + 1;
@@ -74,7 +75,11 @@ public final class InventorySlotLocks {
     public static boolean permits(EntityPlayer player, int index, ItemStack stack) {
         if (stack == null) return true;
         ItemStack type = template(player, index);
-        return type == null || type.getItem() == stack.getItem()
+        return type == null || matches(type, stack);
+    }
+
+    private static boolean matches(ItemStack type, ItemStack stack) {
+        return type.getItem() == stack.getItem()
             && (!type.getHasSubtypes() || type.getItemDamage() == stack.getItemDamage());
     }
 
@@ -84,16 +89,46 @@ public final class InventorySlotLocks {
     }
 
     public static ItemStack template(EntityPlayer player, int index) {
-        if (player == null || index < 0 || index >= LIMIT) return null;
-        NBTTagCompound saved = player.getEntityData()
-            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
-        if (!saved.hasKey(TYPES, 10)) return null;
-        NBTTagCompound types = saved.getCompoundTag(TYPES);
-        String key = Integer.toString(index);
-        if (!types.hasKey(key, 10)) return null;
-        NBTTagCompound entry = types.getCompoundTag(key);
+        NBTTagCompound entry = typeEntry(player, index);
+        return entry == null ? null : template(entry);
+    }
+
+    private static ItemStack template(NBTTagCompound entry) {
         Object item = Item.itemRegistry.getObject(entry.getString("item"));
         return item instanceof Item type ? new ItemStack(type, 1, entry.getInteger("meta")) : null;
+    }
+
+    public static ItemStack displayTemplate(EntityPlayer player, int index) {
+        NBTTagCompound entry = typeEntry(player, index);
+        if (entry == null) return null;
+        ItemStack type = template(entry);
+        if (type == null) return null;
+        if (entry.hasKey(DISPLAY, 10)) {
+            NBTTagCompound display = entry.getCompoundTag(DISPLAY);
+            type.setItemDamage(display.getInteger("damage"));
+            if (display.hasKey("tag", 10)) type.setTagCompound(
+                (NBTTagCompound) display.getCompoundTag("tag")
+                    .copy());
+            return type;
+        }
+        // Older filters saved only the identifier and subtype. Use a real sample if the player still has one.
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack != null && matches(type, stack)) {
+                ItemStack display = stack.copy();
+                display.stackSize = 1;
+                return display;
+            }
+        }
+        return type;
+    }
+
+    private static NBTTagCompound typeEntry(EntityPlayer player, int index) {
+        if (player == null || index < 0 || index >= LIMIT) return null;
+        NBTTagCompound types = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
+            .getCompoundTag(TYPES);
+        String key = Integer.toString(index);
+        return types.hasKey(key, 10) ? types.getCompoundTag(key) : null;
     }
 
     public static boolean hasTypeLocks(EntityPlayer player) {
@@ -115,6 +150,36 @@ public final class InventorySlotLocks {
     public static int[] snapshot(EntityPlayer player) {
         return entries(player).stream()
             .toArray();
+    }
+
+    /** Record which full locks currently protect a stack before a forced inventory drop. */
+    public static BitSet occupiedFullLocks(EntityPlayer player) {
+        BitSet locks = entries(player);
+        if (locks.isEmpty()) return locks;
+        InventoryPlayer inventory = player.inventory;
+        InventoryShape shape = InventoryLayout.of(inventory);
+        for (int index = locks.nextSetBit(0); index >= 0; index = locks.nextSetBit(index + 1)) {
+            ItemStack stack = null;
+            if (index < shape.mainSlots()) stack = inventory.mainInventory[shape.rawIndex(index)];
+            else if (index >= ARMOR && index < OFFHAND) stack = inventory.armorInventory[index - ARMOR];
+            else if (index == OFFHAND && shape.hasOffhand())
+                stack = inventory.mainInventory[InventoryShape.OFFHAND_INDEX];
+            if (stack == null || stack.stackSize <= 0) locks.clear(index);
+        }
+        return locks;
+    }
+
+    public static boolean releaseDroppedLocks(EntityPlayer player, BitSet previouslyOccupied) {
+        if (previouslyOccupied.isEmpty()) return false;
+        previouslyOccupied.andNot(occupiedFullLocks(player));
+        BitSet locks = entries(player);
+        if (!locks.intersects(previouslyOccupied)) return false;
+        locks.andNot(previouslyOccupied);
+        receive(
+            player,
+            locks.stream()
+                .toArray());
+        return true;
     }
 
     static void exchangeFullLocks(EntityPlayer player, int first, int second) {
@@ -162,14 +227,34 @@ public final class InventorySlotLocks {
             .toArray();
     }
 
+    public static NBTTagCompound displaySnapshot(EntityPlayer player) {
+        NBTTagCompound samples = new NBTTagCompound();
+        for (int index = 0; index < LIMIT; index++) {
+            NBTTagCompound entry = typeEntry(player, index);
+            if (entry != null && entry.hasKey(DISPLAY, 10)) samples.setTag(
+                Integer.toString(index),
+                entry.getCompoundTag(DISPLAY)
+                    .copy());
+        }
+        return samples;
+    }
+
     public static void receive(EntityPlayer player, int[] sorted, int[] types) {
+        receive(player, sorted, types, new NBTTagCompound());
+    }
+
+    public static void receive(EntityPlayer player, int[] sorted, int[] types, NBTTagCompound samples) {
         receive(player, sorted);
         player.getEntityData()
             .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
             .removeTag(TYPES);
         for (int i = 0; i < types.length; i += 3) {
             Item item = Item.getItemById(types[i + 1]);
-            if (item != null) setType(player, types[i], new ItemStack(item, 1, types[i + 2]));
+            if (item == null) continue;
+            int index = types[i];
+            setType(player, index, new ItemStack(item, 1, types[i + 2]));
+            String key = Integer.toString(index);
+            if (samples.hasKey(key, 10)) typeEntry(player, index).setTag(DISPLAY, samples.getCompoundTag(key));
         }
     }
 
@@ -183,6 +268,15 @@ public final class InventorySlotLocks {
             NBTTagCompound entry = new NBTTagCompound();
             entry.setString("item", Item.itemRegistry.getNameForObject(stack.getItem()));
             entry.setInteger("meta", stack.getHasSubtypes() ? stack.getItemDamage() : 0);
+            if (stack.hasTagCompound() || stack.getItemDamage() != entry.getInteger("meta")) {
+                NBTTagCompound display = new NBTTagCompound();
+                display.setInteger("damage", stack.getItemDamage());
+                if (stack.hasTagCompound()) display.setTag(
+                    "tag",
+                    stack.getTagCompound()
+                        .copy());
+                entry.setTag(DISPLAY, display);
+            }
             types.setTag(key, entry);
         }
         saved.setTag(TYPES, types);

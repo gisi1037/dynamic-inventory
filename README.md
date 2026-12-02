@@ -1,7 +1,7 @@
 # Dynamic Inventory
 
 An experimental Forge 1.7.10 mod for larger player inventories in GT New Horizons.
-The **0.8.4** release targets **GTNH 2.9.1**.
+The **0.8.6** release has separate JARs for **GTNH 2.9.1** and **2.9.2**.
 Pinned source-build profiles also cover RC-2 and nightly builds 795 and 803.
 
 The default is **72 storage slots plus the nine-slot hotbar**. The server selects
@@ -30,11 +30,17 @@ The in-game editor adjusts presentation, not item ownership or compatibility rul
 
 ## Download and install
 
-Download [Dynamic Inventory 0.8.4](https://github.com/gisi1037/dynamic-inventory/releases/tag/v0.8.4)
-for GTNH **2.9.1** and install **`dynamicinventory-0.8.4.jar`** on both client
-and server. Replace the previous Dynamic Inventory JAR in each `mods` folder.
-The release JAR selects the GTNH 2.9.1 profile automatically. If your launcher
-sets `dynamicinventory.profile`, use `gtnh-2.9.1` on both sides.
+Download [Dynamic Inventory 0.8.6](https://github.com/gisi1037/dynamic-inventory/releases/tag/v0.8.6).
+Replace the previous Dynamic Inventory JAR in each `mods` folder with the same
+pack-specific JAR on the client and server.
+
+| GTNH version | JAR |
+| --- | --- |
+| 2.9.1 | `dynamicinventory-0.8.6-gtnh-2.9.1.jar` |
+| 2.9.2 | `dynamicinventory-0.8.6-gtnh-2.9.2.jar` |
+
+Each JAR selects its pack profile automatically. If your launcher sets
+`dynamicinventory.profile`, use the matching profile on both sides.
 
 For GTNH **2.9.0**, use [Dynamic Inventory 0.8.1](https://github.com/gisi1037/dynamic-inventory/releases/tag/v0.8.1).
 
@@ -42,9 +48,10 @@ For source builds targeting another pinned pack, select its matching
 `-PinventoryProfile=<profile>` at build time and
 `-Ddynamicinventory.profile=<profile>` when starting Minecraft.
 
-Use the pack's supported Java runtime. Other pack builds require requalification;
-version guards deliberately reject mismatched integration dependencies. The
-starting capacity is configured in `config/dynamicinventory.cfg`; module and belt
+Use the pack's supported Java runtime. On 2.9.2, unreviewed optional integrations
+log a warning and stay disabled. Backhand, Baubles, and OpenBlocks grave and
+restore compatibility still require reviewed versions. The starting capacity is
+configured in `config/dynamicinventory.cfg`; module and belt
 rules are in `config/dynamicinventory-upgrades.cfg`. See [configuration](docs/startup-capacity.md)
 and [inventory upgrades](docs/inventory-upgrades.md).
 
@@ -54,21 +61,21 @@ Install JDK 25 and use the Gradle wrapper. The build produces Java 8-compatible
 mod classes; the RC-2 Java 17–26 runtime is the development target.
 
 ```sh
-VERSION=0.8.4 ./gradlew build -PinventoryProfile=gtnh-2.9.1
+VERSION=0.8.6 ./gradlew build -PinventoryProfile=gtnh-2.9.2
 ```
 
 On Windows, from the repository root:
 
 ```powershell
-$env:VERSION = '0.8.4'
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\gradle.ps1 build -PinventoryProfile=gtnh-2.9.1
+$env:VERSION = '0.8.6'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\gradle.ps1 build -PinventoryProfile=gtnh-2.9.2
 ```
 
 The 2.9.1 build writes artifacts under `build/libs/gtnh-2.9.1/`:
 
-- `dynamicinventory-0.8.4.jar` for Minecraft.
-- `dynamicinventory-0.8.4-dev.jar` for compiling against the API.
-- `dynamicinventory-0.8.4-sources.jar` for the matching source.
+- `dynamicinventory-0.8.6.jar` for Minecraft.
+- `dynamicinventory-0.8.6-dev.jar` for compiling against the API.
+- `dynamicinventory-0.8.6-sources.jar` for the matching source.
 
 The mod is required on client and server. Use matching versions and compatibility
 profiles. Back up saves and use disposable worlds during development. Do not remove
