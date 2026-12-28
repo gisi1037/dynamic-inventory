@@ -50,6 +50,7 @@ public final class AePinnedPanel extends Gui {
     private static final int HEADER = 20, CELL = 18, SCROLLBAR = 5;
 
     private boolean enabled, remote, foreground;
+    private GuiScreen activeHost;
     private long epoch;
     private int renewIn, scroll, columnScroll, pressX, pressY;
     private int lastX, lastY;
@@ -76,9 +77,20 @@ public final class AePinnedPanel extends Gui {
     private boolean shiftClickReleased;
 
     public static boolean separates(GuiScreen gui) {
-        return PANEL.enabled && terminal(gui) != null
-            && gui instanceof GuiContainer container
-            && dev.gilbe.dynamicinventory.compat.NativePanelHosts.supports(container.inventorySlots, gui.getClass());
+        if (terminal(gui) == null || !(gui instanceof GuiContainer container)
+            || !dev.gilbe.dynamicinventory.compat.NativePanelHosts.supports(container.inventorySlots, gui.getClass()))
+            return false;
+        // AE2 decides inline row counts in initGui, before the floating controller exists.
+        var adapter = dev.gilbe.dynamicinventory.api.InventoryUi.findAdapter(container.inventorySlots);
+        return adapter != null && PlayerPanelProfiles
+            .resolve(
+                PlayerPanelProfiles.key(
+                    adapter.getId(),
+                    container.inventorySlots.getClass()
+                        .getName(),
+                    gui.getClass()
+                        .getName()))
+            .pinsVisible();
     }
 
     public static boolean usesTerminalPins(GuiScreen gui) {
@@ -156,6 +168,7 @@ public final class AePinnedPanel extends Gui {
         Object activeConnection = client.getNetHandler();
         if (activeConnection != connection || client.thePlayer != sessionPlayer) {
             if (activeConnection != connection) enabled = false;
+            activeHost = null;
             connection = activeConnection;
             sessionPlayer = client.thePlayer;
             remote = foreground = false;
@@ -170,9 +183,15 @@ public final class AePinnedPanel extends Gui {
             INCOMING.set(null);
             prediction.clear();
         }
-        if (!enabled || connection == null || client.thePlayer == null) return;
+        if (connection == null || client.thePlayer == null) return;
+        DetachedChestPanel host = DetachedChestPanel.of(gui);
+        if (host != null && !PanelSettingsOverlay.isOpen(gui)) {
+            if (enabled != host.pinsVisible()) setEnabled(gui, host.pinsVisible(), activeHost == gui);
+            activeHost = gui;
+        } else if (activeHost != gui) activeHost = null;
+        if (!enabled) return;
         if (gesture != null && gestureScreen != gui) clearGesture();
-        tickWireless(DetachedChestPanel.of(gui) != null && sourceTerminal(gui) == null);
+        tickWireless(DetachedChestPanel.resourceHost(gui) != null && sourceTerminal(gui) == null);
         if (gui instanceof GuiContainer container)
             prediction.update(container, client.thePlayer.inventory, index -> pin(gui, index));
     }
@@ -198,8 +217,8 @@ public final class AePinnedPanel extends Gui {
         renewIn = visible ? FOREGROUND_RENEW_TICKS : AePinsChannel.BACKGROUND_REFRESH_TICKS;
     }
 
-    private void toggle(GuiScreen gui) {
-        enabled = !enabled;
+    private void setEnabled(GuiScreen gui, boolean visible, boolean rebuild) {
+        enabled = visible;
         clearShiftClick();
         prediction.clear();
         scroll = columnScroll = 0;
@@ -214,7 +233,7 @@ public final class AePinnedPanel extends Gui {
         }
         renewIn = 0;
         TerminalPinsView nativeView = terminal(gui);
-        if (nativeView != null) nativeView.dynamicinventory$rebuildPins();
+        if (rebuild && nativeView != null) nativeView.dynamicinventory$rebuildPins();
     }
 
     private static Rect button(DetachedChestPanel host) {
@@ -303,12 +322,13 @@ public final class AePinnedPanel extends Gui {
     }
 
     public static Rect occupied(GuiScreen gui) {
-        return PANEL.enabled && gui == PANEL.paintedScreen ? PANEL.paintedBounds : null;
+        DetachedChestPanel host = DetachedChestPanel.resourceHost(gui);
+        return host != null && host.pinsVisible() && gui == PANEL.paintedScreen ? PANEL.paintedBounds : null;
     }
 
     /** Resolve the pins footprint before the first draw, when no painted bounds are available yet. */
     public static Rect layoutBounds(GuiScreen gui, DetachedChestPanel host) {
-        return PANEL.enabled && !PanelSettingsOverlay.isOpen(gui) ? PANEL.bounds(gui, host) : null;
+        return host != null && host.pinsVisible() && !PanelSettingsOverlay.isOpen(gui) ? PANEL.bounds(gui, host) : null;
     }
 
     static void retainPosition(GuiScreen gui) {
@@ -332,7 +352,7 @@ public final class AePinnedPanel extends Gui {
     }
 
     public static void draw(GuiScreen gui, int x, int y, boolean hover) {
-        DetachedChestPanel host = DetachedChestPanel.of(gui);
+        DetachedChestPanel host = DetachedChestPanel.resourceHost(gui);
         if (host == null || PanelSettingsOverlay.isOpen(gui)) {
             if (PANEL.gestureScreen == gui) PANEL.clearGesture();
             if (PANEL.optionsScreen == gui) PANEL.optionsScreen = null;
@@ -374,7 +394,7 @@ public final class AePinnedPanel extends Gui {
         int text = InventoryGuiTheme.get().label;
         Rect toggle = button(host);
         PanelChrome.raisedButton(toggle, true, toggle.contains(x, y));
-        int pin = enabled ? 0xffffcb77 : text;
+        int pin = host.pinsVisible() ? 0xffffcb77 : text;
         int pinX = toggle.x + 4, pinY = toggle.y + 2;
         drawRect(pinX - 2, pinY, pinX + 3, pinY + 2, pin);
         drawRect(pinX - 1, pinY + 2, pinX + 2, pinY + 4, pin);
@@ -387,7 +407,7 @@ public final class AePinnedPanel extends Gui {
             I18n.format("dynamicinventory.ae2pins.options.hint"),
             x,
             y);
-        if (!enabled) return;
+        if (!host.pinsVisible()) return;
         if (paintedScreen != gui) retainedBounds = null;
         Rect area = bounds(gui, host);
         paintedScreen = gui;
@@ -611,7 +631,7 @@ public final class AePinnedPanel extends Gui {
             PANEL.clearShiftClick();
         DetachedChestPanel host = DetachedChestPanel.of(gui);
         if (host == null || PanelSettingsOverlay.isOpen(gui)) return false;
-        if (PANEL.pointer(gui, host, x, y, button, down)) {
+        if (host.resourcePanelsAllowed() && PANEL.pointer(gui, host, x, y, button, down)) {
             if (button >= 0 && down) PANEL.clearShiftClick();
             return true;
         }
@@ -626,7 +646,7 @@ public final class AePinnedPanel extends Gui {
                     container.inventorySlots.getSlot(slot),
                     PackClientCompatibility.pinsTransferAmount(steps, false)))
                 return true;
-            if (PANEL.enabled && PANEL.transferPlayerWheel(container, host, slot, y, steps)) return true;
+            if (host.resourcePanelsAllowed() && PANEL.transferPlayerWheel(container, host, slot, y, steps)) return true;
         }
         if (button == 0 && down && !SlotLockControls.isToggle(button) && gui instanceof GuiContainer container) {
             int slotId = host.playerSlotAt(x, y, false);
@@ -661,8 +681,9 @@ public final class AePinnedPanel extends Gui {
         boolean nativeTerminal = gui instanceof TerminalPinsView;
         if (space && nativeTerminal && spaceTransferNative(container, slotId)) return true;
         // Alt-click deposits into the open terminal even when the separate Pins panel is hidden.
-        if (!enabled && !(nativeTerminal && alt)) return false;
-        if (!shift && !bulk || DetachedChestPanel.of(gui) == null
+        DetachedChestPanel host = DetachedChestPanel.resourceHost(gui);
+        if ((host == null || !host.pinsVisible()) && !(nativeTerminal && alt)) return false;
+        if (!shift && !bulk || host == null
             || PanelSettingsOverlay.isOpen(gui)
             || ClientInputGuard.isPending(gui)
             || slotId < 0
@@ -723,8 +744,7 @@ public final class AePinnedPanel extends Gui {
         var view = sourceTerminal(gui);
         for (Entry entry : entries(gui)) {
             if (entry.stack instanceof IAEItemStack pin && pin.isSameType(stack)) {
-                int[] scope = space ? DetachedChestPanel.of(gui)
-                    .spaceTransferSlots(slotId) : null;
+                int[] scope = space ? host.spaceTransferSlots(slotId) : null;
                 if (OpenInventoryTransfers.canDeposit(
                     player,
                     container.inventorySlots,
@@ -861,10 +881,15 @@ public final class AePinnedPanel extends Gui {
         }
         if (mouseButton == 0 && down && button(host).contains(x, y)) {
             pressedScreen = gui;
-            toggle(gui);
+            try {
+                host.togglePins();
+                setEnabled(gui, host.pinsVisible(), true);
+            } catch (IOException failure) {
+                DynamicInventory.LOG.warn("Could not save Pins visibility for {}", host.key(), failure);
+            }
             return true;
         }
-        Rect area = enabled ? bounds(gui, host) : null;
+        Rect area = host.pinsVisible() ? bounds(gui, host) : null;
         if (area == null) return false;
         if (altDown() && gridToolbar(gui, area).contains(x, y)) {
             var entries = entries(gui);
@@ -994,12 +1019,11 @@ public final class AePinnedPanel extends Gui {
     }
 
     public static boolean mouseTweaksWheel(GuiScreen screen, Slot slot, int wheel) {
-        if (!PANEL.enabled || wheel == 0
-            || slot == null
+        if (wheel == 0 || slot == null
             || !(screen instanceof GuiContainer gui)
             || !(gui instanceof ContainerPanelAccess access)
             || PanelSettingsOverlay.isOpen(gui)) return false;
-        var host = DetachedChestPanel.of(gui);
+        var host = DetachedChestPanel.resourceHost(gui);
         if (host == null) return false;
         int x = access.dynamicinventory$left() + slot.xDisplayPosition + 8;
         int y = access.dynamicinventory$top() + slot.yDisplayPosition + 8;
@@ -1008,7 +1032,7 @@ public final class AePinnedPanel extends Gui {
     }
 
     private boolean transferPlayerWheel(GuiContainer gui, DetachedChestPanel host, int slotId, int y, int steps) {
-        if (!enabled || GuiScreen.isShiftKeyDown()
+        if (!host.pinsVisible() || GuiScreen.isShiftKeyDown()
             || altDown()
             || ClientInputGuard.isPending(gui)
             || slotId < 0
@@ -1131,10 +1155,8 @@ public final class AePinnedPanel extends Gui {
     }
 
     public static ItemStack recipeStack(GuiScreen gui, int x, int y) {
-        Rect area = PANEL.paintedBounds;
-        if (!PANEL.enabled || PANEL.paintedScreen != gui
-            || area == null
-            || PANEL.optionsScreen == gui
+        Rect area = occupied(gui);
+        if (area == null || PANEL.optionsScreen == gui
             || PanelSettingsOverlay.isOpen(gui)
             || ClientInputGuard.isPending(gui)
             || NativeInventoryPanel.popupCovers(gui, x, y)

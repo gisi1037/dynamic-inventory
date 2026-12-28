@@ -20,6 +20,15 @@ public final class Mui2CoverPopupFixtures {
             !Mui2OverlayPopups.isOverlay(false, "cover.wireless_fluid_detector.NORTH"),
             "Other covers retain their layout");
         check(!Mui2OverlayPopups.isOverlay(false, "parametersPanel"), "Keep persistent panels in layout");
+        check(
+            Mui2OverlayPopups.isOverlay(false, "gt:splitter:rules_manager", false),
+            "Layer the Nanopart Splitter popup over inventory");
+        check(
+            Mui2OverlayPopups.isOverlay(false, "unknown_machine_popup", false),
+            "Layer new machine popups without listing their names");
+        check(
+            !Mui2OverlayPopups.isOverlay(true, "unknown_machine_popup", false),
+            "Keep the main panel in layout even if it is discovered after startup");
         System.out
             .println("PASS circuit, Item Storage, and controller overlays, standalone covers, and other native panels");
     }

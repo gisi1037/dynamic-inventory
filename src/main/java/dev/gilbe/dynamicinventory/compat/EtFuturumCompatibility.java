@@ -82,25 +82,51 @@ public final class EtFuturumCompatibility {
                         .build())
                 .extraTransfers(InventoryTransfers.toSlots(0, 1))
                 .build());
+    }
+
+    static boolean supportsChestAdapter() {
+        IntegrationProfile profile = IntegrationProfile.selected();
+        if (!profile.usesRelease29Adapters()) return false;
+        return cpw.mods.fml.common.Loader.isModLoaded("etfuturum") && ChestContract.SUPPORTED;
+    }
+
+    private static final class ChestContract {
+
+        private static final boolean SUPPORTED = matches();
+
+        private static boolean matches() {
+            var container = ModBytecode.read("ganymedes01/etfuturum/inventory/ContainerChestGeneric");
+            return ModBytecode.method(
+                container,
+                "(Lnet/minecraft/entity/player/EntityPlayer;I)Lnet/minecraft/item/ItemStack;",
+                "func_82846_b",
+                "transferStackInSlot") != null
+                && ModBytecode
+                    .method(container, "(Lnet/minecraft/item/ItemStack;IIZ)Z", "func_75135_a", "mergeItemStack") != null
+                && ModBytecode.method(container, "()Lnet/minecraft/inventory/IInventory;", "getLowerChestInventory")
+                    != null
+                && ModBytecode.read("ganymedes01/etfuturum/client/gui/inventory/GuiBarrel") != null
+                && ModBytecode.read("ganymedes01/etfuturum/client/gui/inventory/GuiShulkerBox") != null;
+        }
+    }
+
+    static void registerChestAdapter() {
+        NativeUiLayout layout = NativeUiLayout.builder()
+            .fixedPlayerColumns(9)
+            .backgroundInset(4)
+            .build();
         InventoryUi.register(
             InventoryUiAdapter
                 .builder("dynamicinventory:etfuturum/chest", "ganymedes01.etfuturum.inventory.ContainerChestGeneric")
                 .gui("ganymedes01.etfuturum.client.gui.inventory.GuiBarrel")
                 .compatibilityRevision(2)
-                .layout(
-                    NativeUiLayout.builder()
-                        .fixedPlayerColumns(9)
-                        .backgroundInset(4)
-                        .build())
+                .layout(layout)
                 .nativeTransfers()
                 .build());
         InventoryUi.registerPresentation(
             "dynamicinventory:etfuturum/chest",
             "ganymedes01.etfuturum.client.gui.inventory.GuiShulkerBox",
-            NativeUiLayout.builder()
-                .fixedPlayerColumns(9)
-                .backgroundInset(4)
-                .build());
+            layout);
     }
 
     static boolean panelHost(InventoryUiAdapter adapter, String container) {

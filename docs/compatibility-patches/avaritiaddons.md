@@ -1,17 +1,17 @@
 # Avaritiaddons
 
-**Loaded ID:** `avaritiaddons`. **Status:** compressed-chest adapter registered.
+**Loaded ID:** `avaritiaddons`. **Supported screens:** Compressed Chest, Infinity Chest and Extreme Auto Crafter.
 
 Code owner:
 [`AvaritiaddonsCompatibility`](../../src/main/java/dev/gilbe/dynamicinventory/compat/AvaritiaddonsCompatibility.java).
-Its existing adapter ID also identifies saved editor layouts; do not rename it
-when reorganizing code. Registration remains behind the profile/mod presence gate.
+The Compressed Chest's existing adapter ID identifies saved editor layouts.
+Keep that ID when reorganizing code. Registration uses the profile's reviewed mod version.
 
-Keep compressed-chest real storage, attached-station presentation and player
-inventory distinct. Review infinity-chest or unusually large-stack behavior
-separately; ordinary player slots must keep their normal stack limits. Prefer
-shared chest geometry and explicit native transfer policies to a mod-specific renderer.
+The Infinity Chest retains its native insertion logic and integer-count slot
+packets. Opening sends those packets after the vanilla snapshot and before
+unlocking input. Shift-click withdrawals route into the expanded player
+inventory with ordinary stack limits.
+The Extreme Auto Crafter retains its real inputs, ghost recipe and separate output.
 
-Verify real final storage slots, rectangular padding that is not clickable storage,
-scrolling, both transfer directions, full destinations, attached station controls,
-editor persistence and oversized native stack opening/refusal behavior.
+Verify attached and detached layouts, both transfer directions, full destinations,
+and reopening a populated Infinity Chest with counts above 127.

@@ -46,7 +46,7 @@ try {
         $profileArgument = $GradleArguments | Where-Object { $_ -match '^(?:-P)?inventoryProfile=' } | Select-Object -Last 1
         $artifactManifest = switch -Regex ($profileArgument) {
             '=(?:gtnh-)(2\.9\.[12])$' { "build/hosted-inventory-artifact-$($Matches[1]).txt" }
-            '=daily-development$' { 'build/hosted-inventory-artifact-daily-development.txt' }
+            '=(daily-development|daily-865)$' { "build/hosted-inventory-artifact-$($Matches[1]).txt" }
             default { 'build/hosted-inventory-artifact.txt' }
         }
         $productionJar = (Get-Content -LiteralPath $artifactManifest -Raw).Trim()

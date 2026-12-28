@@ -2,6 +2,7 @@ package dev.gilbe.dynamicinventory.compat;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -18,6 +19,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
 
     @Override
     public List<String> getMixins(Set<String> loadedMods) {
+        if (InventoryDebug.ORIGINAL_INTERFACES) return Collections.emptyList();
         // Subpackages organize integrations; these guards still control whether
         // their mixins load. Moving a class must never change its side/mod guard.
         List<String> mixins = new ArrayList<>();
@@ -58,6 +60,13 @@ public final class LateMixinsLoader implements ILateMixinLoader {
         if (PackCompatibility.enabled() && loadedMods.contains("Railcraft")
             && OptionalInventoryAdapters.reviewedVersion("Railcraft"))
             mixins.add("railcraft.TradeStationTransferMixin");
+        if (PackCompatibility.enabled() && loadedMods.contains("BinnieCore")
+            && loadedMods.contains("Genetics")
+            && BinnieCompatibility.supported()) {
+            mixins.add("binnie.AcclimatiserWindowMixin");
+            if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient()) mixins.add("binnie.AcclimatiserGuiMixin");
+        }
         if (PackCompatibility.enabled() && loadedMods.contains("gendustry")
             && loadedMods.contains("bdlib")
             && GendustryCompatibility.supportedVersion()) {
@@ -182,6 +191,12 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                         "appliedenergistics2.AeInterfaceTerminalGuiMixin",
                         "appliedenergistics2.AeDiagnosticTerminalGuiMixin"));
             if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient() && AppliedEnergisticsCompatibility.supportsPatternTargetPopup())
+                mixins.addAll(
+                    Arrays.asList(
+                        "appliedenergistics2.AePatternTargetPopupMixin",
+                        "appliedenergistics2.AePatternTargetWidgetMixin"));
+            if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
                 .isClient() && loadedMods.contains("NotEnoughItems") && PackCompatibility.nei())
                 mixins.add("appliedenergistics2.AeTerminalRecipeMixin");
             if (loadedMods.contains("ae2fc") && OptionalInventoryAdapters.reviewedVersion("ae2fc")) {
@@ -257,6 +272,11 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
                 .isClient()) mixins.add("avaritia.WorkbenchGuiHandlerMixin");
         }
+        if (PackCompatibility.enabled() && supports(loadedMods, "avaritiaddons")) {
+            mixins.add("avaritiaddons.InfinityChestTransferMixin");
+            if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
+                .isClient()) mixins.add("avaritiaddons.InfinityChestGuiMixin");
+        }
         if (supports(loadedMods, "modularui2")) mixins.addAll(
             Arrays.asList(
                 "modularui2.Mui2PlayerBindingMixin",
@@ -264,7 +284,7 @@ public final class LateMixinsLoader implements ILateMixinLoader {
                 "modularui2.Mui2PlayerSlotTypeMixin",
                 "modularui2.Mui2SlotLockMixin",
                 "modularui2.Mui2PlayerLookupMixin"));
-        if (supports(loadedMods, "gregtech") && supports(loadedMods, "modularui2"))
+        if (loadedMods.contains("gregtech") && supports(loadedMods, "modularui2") && supportsRadioHatchBinding())
             mixins.add("gregtech.RadioHatchGuiMixin");
         if (supports(loadedMods, "modularui"))
             mixins.addAll(Arrays.asList("modularui.Mui1PlayerWidgetsMixin", "modularui.Mui1PlayerTransferMixin"));
@@ -272,10 +292,8 @@ public final class LateMixinsLoader implements ILateMixinLoader {
             .usesFluidAdapters() && supports(loadedMods, "modularui")) mixins.add("modularui.Mui1FluidTankMixin");
         if (IntegrationProfile.selected()
             .usesFluidAdapters() && supports(loadedMods, "modularui2")) mixins.add("modularui2.Mui2FluidTargetAccess");
-        if (PackCompatibility.enabled() && supports(loadedMods, "etfuturum")
-            && IntegrationProfile.selected()
-                .usesRelease29Adapters())
-            mixins.add("etfuturum.ChestTransferMixin");
+        if (PackCompatibility.enabled() && loadedMods.contains("etfuturum")
+            && EtFuturumCompatibility.supportsChestAdapter()) mixins.add("etfuturum.ChestTransferMixin");
         if (cpw.mods.fml.relauncher.FMLLaunchHandler.side()
             .isClient()) {
             if (IntegrationProfile.selected()
@@ -320,5 +338,17 @@ public final class LateMixinsLoader implements ILateMixinLoader {
 
     private static boolean supports(Set<String> loadedMods, String id) {
         return loadedMods.contains(id) && PackCompatibility.supports(id);
+    }
+
+    private static boolean supportsRadioHatchBinding() {
+        // This hook only wraps the hatch's extra inventory binding. Other GregTech bridges can qualify separately.
+        String panel = "com/cleanroommc/modularui/screen/ModularPanel";
+        var build = ModBytecode.method(
+            ModBytecode.read("gregtech/common/gui/modularui/hatch/MTERadioHatchGui"),
+            "(Lcom/cleanroommc/modularui/factory/PosGuiData;Lcom/cleanroommc/modularui/value/sync/PanelSyncManager;Lcom/cleanroommc/modularui/screen/UISettings;)L"
+                + panel
+                + ";",
+            "build");
+        return ModBytecode.calls(build, panel, "bindPlayerInventory", "()L" + panel + ";") == 1;
     }
 }

@@ -117,7 +117,7 @@ public final class PlayerInventoryTransfers {
     }
 
     public static ItemStack refillTemplate(EntityPlayer player, Slot target) {
-        if (!target.func_111238_b() || !ordinarySource(player, target)) return null;
+        if (!ordinarySource(player, target) || !SlotAvailability.enabled(target)) return null;
         int index = InventorySlotLocks.index(player.inventory, target);
         if (!InventorySlotLocks.permits(player, index, target.getStack())) return null;
         return InventorySlotLocks.displayTemplate(player, index);

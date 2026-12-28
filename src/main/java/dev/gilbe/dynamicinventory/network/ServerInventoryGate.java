@@ -28,10 +28,20 @@ public final class ServerInventoryGate {
     private long nextNonce;
     private Message offer;
     private boolean ready;
+    // A connection preference, independent of the lifecycle of any individual window.
+    private boolean originalExperimentalWindows;
     private final List<Packet> buffered = new ArrayList<>();
 
     public static ServerInventoryGate of(EntityPlayerMP player) {
         return ((ServerGateAccess) player.playerNetServerHandler).dynamicinventory$openingGate();
+    }
+
+    public boolean usesOriginalExperimentalWindows() {
+        return originalExperimentalWindows;
+    }
+
+    public void useOriginalExperimentalWindows(boolean original) {
+        originalExperimentalWindows = original;
     }
 
     /** Called before listener registration; an invalid server binding never sends its first contents packet. */

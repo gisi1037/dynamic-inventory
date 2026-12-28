@@ -31,6 +31,8 @@ import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsBackground;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsMovingButtons;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsSidePanels;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsWidgets;
+import dev.gilbe.dynamicinventory.compat.ae2.PatternTargetPopup;
+import dev.gilbe.dynamicinventory.compat.draconic.ReactorFuelSlots;
 import dev.gilbe.dynamicinventory.compat.enderio.ConduitLayout;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2OverlayPopups;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
@@ -38,7 +40,7 @@ import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 /** Decorates the native GUI in place: its class, container, packets and header rendering survive. */
 public final class NativeInventoryPanel extends Gui {
 
-    static int wheelSteps(int wheel) {
+    public static int wheelSteps(int wheel) {
         return Loader.isModLoaded("lwjgl3ify") ? wheel : Integer.signum(wheel) * (1 + (Math.abs(wheel) - 1) / 120);
     }
 
@@ -48,7 +50,8 @@ public final class NativeInventoryPanel extends Gui {
     }
 
     static boolean popupCovers(GuiScreen screen, int x, int y) {
-        return PackCompatibility.supports("modularui2") && Mui2OverlayPopups.covers(screen, x, y);
+        return screen instanceof PatternTargetPopup popup && popup.dynamicinventory$patternTargetCovers(x, y)
+            || PackCompatibility.supports("modularui2") && Mui2OverlayPopups.covers(screen, x, y);
     }
 
     public static boolean handleWheel(GuiScreen screen) {
@@ -253,7 +256,9 @@ public final class NativeInventoryPanel extends Gui {
         boolean enderIo = gui.getClass()
             .getName()
             .startsWith("crazypants.enderio.");
-        boolean parksNativeSlots = enderIo || screenClass.equals("forestry.core.gui.GuiNaturalistInventory")
+        // Reactor containers reserve both fuel slot IDs even when the controls are parked offscreen.
+        boolean parksNativeSlots = enderIo || gui.inventorySlots instanceof ReactorFuelSlots
+            || screenClass.equals("forestry.core.gui.GuiNaturalistInventory")
             || gui.getClass()
                 .getName()
                 .equals("com.darkona.adventurebackpack.client.gui.GuiAdvBackpack");
@@ -293,7 +298,8 @@ public final class NativeInventoryPanel extends Gui {
             AppliedEnergisticsBackground.minimumContentBottom(
                 gui.getClass()
                     .getName()));
-        if (conduit) {
+        if (gui instanceof ConduitLayout conduitLayout) {
+            machineBottom = Math.max(machineBottom, conduitLayout.dynamicinventory$ghostSlotBottom());
             for (GuiButton button : access.dynamicinventory$buttons()) {
                 if (button.visible && isNativeButton(button))
                     machineBottom = Math.max(machineBottom, button.yPosition - oldTop + button.height);
@@ -569,6 +575,21 @@ public final class NativeInventoryPanel extends Gui {
         position();
     }
 
+    /** Re-measure native widgets added by a live update, before the next frame captures its origin. */
+    public void refreshNativeControls() {
+        int left = nativeHeaderLeft(), top = nativeHeaderTop();
+        for (GuiButton button : access.dynamicinventory$buttons()) {
+            if (isNativeButton(button) && !buttons.containsKey(button))
+                buttons.put(button, new int[] { button.xPosition - left, button.yPosition - top });
+        }
+        access.dynamicinventory$panel(null);
+        restore();
+        NativeInventoryPanel updated = new NativeInventoryPanel(gui);
+        access.dynamicinventory$panel(updated);
+        updated.scroll = Math.min(scroll, updated.maxScroll());
+        updated.position();
+    }
+
     public boolean hasAttachedChest() {
         return attachedChest != null;
     }
@@ -615,6 +636,10 @@ public final class NativeInventoryPanel extends Gui {
         // outside the player section, then draw only the inset interior of that section.
         int[][] rectangles = { { left, top, left + width, y1 }, { left, y2, left + width, top + height },
             { left, y1, x1, y2 }, { x2, y1, left + width, y2 }, { x1 + crop, y1 + crop, x2 - crop, y2 - crop } };
+        drawClipped(draw, rectangles);
+    }
+
+    private static void drawClipped(Runnable draw, int[][] rectangles) {
         Minecraft mc = Minecraft.getMinecraft();
         int scale = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
         java.nio.IntBuffer previous = org.lwjgl.BufferUtils.createIntBuffer(16);
@@ -986,12 +1011,16 @@ public final class NativeInventoryPanel extends Gui {
     }
 
     public void background(Runnable nativeDraw) {
+        boolean autoCrafter = dev.gilbe.dynamicinventory.compat.AvaritiaddonsCompatibility.AUTO_CRAFTER_GUI.equals(
+            gui.getClass()
+                .getName());
+        Runnable draw = autoCrafter ? () -> drawAutoCrafterBackground(nativeDraw) : nativeDraw;
         if (floating != null && floating.detached()) {
             boolean aeGui = AppliedEnergisticsBackground.isAeGui(
                 gui.getClass()
                     .getName());
             floating.background(
-                aeGui || nativeSlotArtwork() ? () -> drawDetachedAeBackground(nativeDraw) : nativeDraw,
+                aeGui || nativeSlotArtwork() ? () -> drawDetachedAeBackground(draw) : draw,
                 nativeWidth,
                 nativeHeight,
                 nativeClipLeft,
@@ -1124,7 +1153,7 @@ public final class NativeInventoryPanel extends Gui {
                 // position() restores all real slots before items and click handling are processed.
                 for (Slot slot : machineSlots) placeNativeSlot(slot, nativePositions.get(slot), 0, 0);
             }
-            nativeDraw.run();
+            draw.run();
             captureEnderIoDrawChanges();
             // Tinkers updates its attached-chest viewport during drawing. Preserve those native coordinates.
             for (Slot slot : chestSlots) {
@@ -1175,6 +1204,15 @@ public final class NativeInventoryPanel extends Gui {
             drawRect(x, y, x + 8, y + track, InventoryGuiTheme.get().scrollTrack);
             drawRect(x + 1, y + offset, x + 7, y + offset + thumb, InventoryGuiTheme.get().scrollThumb);
         }
+    }
+
+    private void drawAutoCrafterBackground(Runnable draw) {
+        int left = access.dynamicinventory$left(), top = access.dynamicinventory$top();
+        // The crafting output protrudes below the right of the recipe grid. The lower left is the old player grid.
+        drawClipped(
+            draw,
+            new int[][] { { left, top, left + nativeWidth, top + 183 },
+                { left + 176, top + 183, left + nativeWidth, top + 215 } });
     }
 
     private void positionMachineSlots() {

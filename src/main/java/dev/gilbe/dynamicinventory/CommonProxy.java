@@ -12,6 +12,8 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import dev.gilbe.dynamicinventory.compat.BackhandCompatibility;
 import dev.gilbe.dynamicinventory.compat.BogoInventoryCompatibility;
 import dev.gilbe.dynamicinventory.compat.BuiltinInventoryUiAdapters;
+import dev.gilbe.dynamicinventory.compat.ExperimentalInventoryUiAdapters;
+import dev.gilbe.dynamicinventory.compat.IntegrationProfile;
 import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 import dev.gilbe.dynamicinventory.diagnostics.BaselineCommand;
 import dev.gilbe.dynamicinventory.diagnostics.BaselineDiagnostics;
@@ -56,15 +58,14 @@ public class CommonProxy {
     // Validate the selected compatibility profile before any player inventory can be constructed.
     public void preInit(FMLPreInitializationEvent event) {
         if (Loader.isModLoaded("backhand")
-            && (!BackhandCompatibility.enabled() || !BackhandCompatibility.supportedVersion()
-                .equals(
-                    Loader.instance()
-                        .getIndexedModList()
-                        .get("backhand")
-                        .getVersion()))) {
+            && (!BackhandCompatibility.enabled() || !BackhandCompatibility.compatibleInstalledMod())) {
+            if (!IntegrationProfile.selected()
+                .usesRollingModContracts())
+                throw new IllegalStateException(
+                    "Backhand requires an explicit matching integration profile; expected "
+                        + BackhandCompatibility.supportedVersion());
             throw new IllegalStateException(
-                "Backhand requires an explicit matching integration profile; expected "
-                    + BackhandCompatibility.supportedVersion());
+                "Could not verify the installed Backhand inventory layout for the selected integration profile");
         }
         if (BackhandCompatibility.enabled() && !Loader.isModLoaded("backhand")) {
             throw new IllegalStateException("The offhand inventory layout requires Backhand on both sides");
@@ -114,5 +115,7 @@ public class CommonProxy {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new BaselineCommand());
         event.registerServerCommand(new dev.gilbe.dynamicinventory.inventory.InventorySizeCommand());
+        if (ExperimentalInventoryUiAdapters.available())
+            event.registerServerCommand(new dev.gilbe.dynamicinventory.diagnostics.InventoryCompareCommand());
     }
 }

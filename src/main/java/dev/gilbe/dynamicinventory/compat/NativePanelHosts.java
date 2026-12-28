@@ -11,10 +11,7 @@ public final class NativePanelHosts {
     private static final String[][] HOSTS = {
         { "dynamicinventory:ironchest", "cpw.mods.ironchest.ContainerIronChest", "cpw.mods.ironchest.client.GUIChest" },
         { "dynamicinventory:discovered/guibabychest", "com.dreammaster.modbabychest.ContainerBabyChest",
-            "com.dreammaster.modbabychest.GuiBabyChest" },
-        { "dynamicinventory:discovered/guicompressedchest",
-            "wanion.avaritiaddons.block.chest.compressed.ContainerCompressedChest",
-            "wanion.avaritiaddons.block.chest.compressed.GuiCompressedChest" } };
+            "com.dreammaster.modbabychest.GuiBabyChest" } };
 
     private NativePanelHosts() {}
 
@@ -52,11 +49,14 @@ public final class NativePanelHosts {
             || DraconicEvolutionCompatibility.panelHost(adapter, container)
             || ThaumcraftCompatibility.panelHost(adapter, container)
             || ForestryCompatibility.panelHost(adapter, container)
+            || BinnieCompatibility.panelHost(adapter, container)
             || GendustryCompatibility.panelHost(adapter, container)
             || RailcraftCompatibility.panelHost(adapter, container)
+            || OpenComputersCompatibility.panelHost(adapter, container)
             || BackpackCompatibility.panelHost(adapter, container)
             || HarvestCraftCompatibility.panelHost(adapter, container)
             || AvaritiaCompatibility.panelHost(adapter, container)
+            || AvaritiaddonsCompatibility.panelHost(adapter, container)
             || GalacticraftCompatibility.panelHost(adapter, container)) return true;
         for (String[] host : HOSTS) if (host[0].equals(adapter.getId()) && host[1].equals(container)
             && host[1].equals(adapter.getContainerClassName())

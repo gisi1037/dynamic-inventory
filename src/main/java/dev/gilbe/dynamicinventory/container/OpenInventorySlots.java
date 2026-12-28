@@ -29,7 +29,7 @@ public final class OpenInventorySlots {
     private OpenInventorySlots() {}
 
     public static boolean external(Slot slot, EntityPlayer player, boolean mui1, boolean mui2) {
-        return slot.func_111238_b() && !(slot.inventory instanceof InventoryPlayer)
+        return SlotAvailability.enabled(slot) && !(slot.inventory instanceof InventoryPlayer)
             && !(slot instanceof SlotCrafting)
             && !(slot instanceof SlotDummy)
             && (!Loader.isModLoaded("appliedenergistics2") || !Ae2.phantom(slot))
@@ -67,7 +67,7 @@ public final class OpenInventorySlots {
                 int before = existing == null ? 0 : existing.stackSize;
                 if ((before == 0) != empty || !empty && !probe.isItemEqual(existing)
                     || !empty && !ItemStack.areItemStackTagsEqual(probe, existing)
-                    || !slot.func_111238_b()
+                    || !SlotAvailability.enabled(slot)
                     || !slot.isItemValid(probe)) continue;
                 int room = Math.min(remaining, slot.getSlotStackLimit() - before);
                 if (room <= 0) continue;

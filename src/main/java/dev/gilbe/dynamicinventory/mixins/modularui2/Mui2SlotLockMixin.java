@@ -5,6 +5,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -13,10 +14,19 @@ import com.cleanroommc.modularui.utils.item.PlayerArmorInvWrapper;
 import com.cleanroommc.modularui.utils.item.PlayerMainInvWrapper;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 
+import dev.gilbe.dynamicinventory.container.SlotAvailability;
 import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
 
 @Mixin(value = ModularSlot.class, remap = false)
-public abstract class Mui2SlotLockMixin implements InventorySlotLocks.Backing {
+public abstract class Mui2SlotLockMixin implements InventorySlotLocks.Backing, SlotAvailability {
+
+    @Shadow
+    private boolean enabled;
+
+    @Override
+    public boolean dynamicinventory$isEnabled() {
+        return enabled;
+    }
 
     @Override
     public int dynamicinventory$lockIndex(InventoryPlayer inventory) {

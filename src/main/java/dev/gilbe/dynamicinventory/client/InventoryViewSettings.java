@@ -140,7 +140,8 @@ public final class InventoryViewSettings {
             1,
             PlayerFluidSlots.BASE_COUNT,
             "Fluid panel columns.");
-        fluidPanelVisible = configuration.getBoolean("showPanel", "fluids", false, "Show the Fluids breakout panel.");
+        fluidPanelVisible = configuration
+            .getBoolean("showPanel", "fluids", false, "Default visibility for layouts without a Fluids preference.");
         fluidAppearance = DEFAULT_FLUID_APPEARANCE
             .withAppearance(
                 configuration
@@ -313,16 +314,6 @@ public final class InventoryViewSettings {
                 .set(y);
             configuration.get("fluids", "panelColumns", PlayerFluidSlots.BASE_COUNT)
                 .set(columns);
-            configuration.save();
-        }
-    }
-
-    static void setFluidPanelVisible(boolean visible) {
-        if (fluidPanelVisible == visible) return;
-        fluidPanelVisible = visible;
-        if (configuration != null) {
-            configuration.get("fluids", "showPanel", false)
-                .set(visible);
             configuration.save();
         }
     }

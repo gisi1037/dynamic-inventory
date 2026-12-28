@@ -16,6 +16,8 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 
 import dev.gilbe.dynamicinventory.DynamicInventory;
+import dev.gilbe.dynamicinventory.compat.ExperimentalInventoryUiAdapters;
+import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 import dev.gilbe.dynamicinventory.inventory.InventoryShape;
@@ -52,7 +54,10 @@ public final class InventoryUi {
 
     /** Internal lifecycle hook: no server/client adapter changes are permitted after startup. */
     public static synchronized void closeRegistration() {
-        if (compatibilityDigest == null) compatibilityDigest = InventoryUiProtocol.digest(getRegisteredAdapters());
+        if (compatibilityDigest != null) return;
+        List<InventoryUiAdapter> declarations = new ArrayList<>(ADAPTERS.values());
+        declarations.addAll(ExperimentalInventoryUiAdapters.initialize(declarations));
+        compatibilityDigest = InventoryUiProtocol.digest(declarations, PackCompatibility.wireCapabilities());
     }
 
     public static synchronized String getCompatibilityDigest() {
@@ -88,6 +93,8 @@ public final class InventoryUi {
         NativeUiLayout override = PRESENTATIONS.get(adapter.getId() + "\n" + guiClass.getName());
         if (override != null) return override;
         if (adapter.matchesGuiClass(guiClass)) return adapter.getLayout();
+        NativeUiLayout experimental = ExperimentalInventoryUiAdapters.layout(adapter, guiClass);
+        if (experimental != null) return experimental;
         return DynamicInventory.proxy == null ? null : DynamicInventory.proxy.automaticLayout(container, guiClass);
     }
 
@@ -95,7 +102,10 @@ public final class InventoryUi {
     public static synchronized InventoryUiAdapter findAdapter(Container container) {
         if (container == null) return null;
         Class<?> type = container.getClass();
-        if (RESOLVED.containsKey(type)) return RESOLVED.get(type);
+        if (RESOLVED.containsKey(type)) {
+            InventoryUiAdapter resolved = RESOLVED.get(type);
+            return resolved == null ? ExperimentalInventoryUiAdapters.find(container) : resolved;
+        }
         InventoryUiAdapter best = null;
         int bestDistance = Integer.MAX_VALUE;
         for (InventoryUiAdapter adapter : ADAPTERS.values()) {
@@ -112,7 +122,7 @@ public final class InventoryUi {
             }
         }
         RESOLVED.put(type, best);
-        return best;
+        return best == null ? ExperimentalInventoryUiAdapters.find(container) : best;
     }
 
     public static PlayerInventoryBinding getBinding(Container container) {

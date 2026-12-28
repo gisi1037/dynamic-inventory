@@ -56,7 +56,7 @@ tasks.withType<WriteHostedInventoryArtifact>().configureEach {
 val hostedArtifactManifest = inventoryProfile.map {
     when (it) {
         "gtnh-2.9.1", "gtnh-2.9.2" -> "hosted-inventory-artifact-${it.removePrefix("gtnh-")}.txt"
-        "daily-development" -> "hosted-inventory-artifact-daily-development.txt"
+        "daily-development", "daily-865" -> "hosted-inventory-artifact-$it.txt"
         else -> "hosted-inventory-artifact.txt"
     }
 }.orElse("hosted-inventory-artifact.txt")
@@ -67,7 +67,7 @@ tasks.register<WriteHostedInventoryArtifact>("writeHostedInventoryArtifact") {
 }
 
 val versionedInventoryProfile = inventoryProfile.orNull
-if (versionedInventoryProfile in setOf("gtnh-2.9.1", "gtnh-2.9.2", "daily-development")) {
+if (versionedInventoryProfile in setOf("gtnh-2.9.1", "gtnh-2.9.2", "daily-development", "daily-865")) {
     val sharedClientLibraries = layout.buildDirectory.dir("libs/$versionedInventoryProfile")
     tasks.withType<Jar>().matching { it.name in setOf("jar", "reobfJar", "sourcesJar") }.configureEach {
         destinationDirectory.set(sharedClientLibraries)

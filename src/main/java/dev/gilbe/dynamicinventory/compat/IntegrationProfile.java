@@ -20,7 +20,8 @@ public enum IntegrationProfile {
     RELEASE_2_9_0("gtnh-2.9.0", "gtnh-2.9.0", true, true),
     RELEASE_2_9_1("gtnh-2.9.1", "gtnh-2.9.1", true, true),
     RELEASE_2_9_2("gtnh-2.9.2", "gtnh-2.9.2", true, true),
-    DAILY_DEVELOPMENT("daily-development", "gtnh-2.9.2", true, true);
+    DAILY_DEVELOPMENT("daily-development", "gtnh-2.9.2", true, true),
+    DAILY_865("daily-865", "gtnh-2.9.2", true, true);
 
     private static final Properties PINS = loadPins();
     // Freeze once, before inventory classes load. Changing a system property mid-session
@@ -69,23 +70,35 @@ public enum IntegrationProfile {
     }
 
     public boolean skipsUnreviewedIntegrations() {
-        return this == RELEASE_2_9_2 || this == DAILY_DEVELOPMENT;
+        return this == RELEASE_2_9_2 || this == DAILY_DEVELOPMENT || this == DAILY_865;
+    }
+
+    public boolean usesRollingModContracts() {
+        return this == DAILY_DEVELOPMENT || this == DAILY_865;
     }
 
     /** Keys are Maven project names, matching the shared Gradle pins. No version ranges. */
     public String version(String project) {
-        return pin(prefix + "." + project);
+        String value = profilePin(project);
+        if (value == null || value.trim()
+            .isEmpty()) throw new IllegalStateException("Missing integration pin: " + prefix + "." + project);
+        return value;
     }
 
     /** Optional native contracts share this table with the required profile bridges. */
     public static String reviewedVersion(String modId) {
         String key = "reviewed." + modId;
-        String override = PINS.getProperty(CURRENT.prefix + "." + key);
+        String override = CURRENT.profilePin(key);
         return override == null ? pin(key) : override;
     }
 
     public static String alternateReviewedVersion(String modId) {
-        return PINS.getProperty(CURRENT.prefix + ".reviewedAlternate." + modId);
+        return CURRENT.profilePin("reviewedAlternate." + modId);
+    }
+
+    private String profilePin(String key) {
+        String override = this == DAILY_865 ? PINS.getProperty(name + "." + key) : null;
+        return override == null ? PINS.getProperty(prefix + "." + key) : override;
     }
 
     private static String pin(String key) {

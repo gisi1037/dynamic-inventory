@@ -17,6 +17,15 @@ public final class BackhandCompatibility {
             .version("Backhand");
     }
 
+    public static boolean compatibleInstalledMod() {
+        return PackCompatibility.matchesVersion("backhand", supportedVersion());
+    }
+
+    public static boolean compatiblePeer(String version) {
+        return IntegrationProfile.selected()
+            .usesRollingModContracts() ? version != null : supportedVersion().equals(version);
+    }
+
     public static boolean enabled() {
         return enabled;
     }

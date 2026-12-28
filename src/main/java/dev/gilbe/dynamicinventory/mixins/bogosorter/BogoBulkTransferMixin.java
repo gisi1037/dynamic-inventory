@@ -23,6 +23,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 
+import dev.gilbe.dynamicinventory.compat.ExtraUtilitiesCompatibility;
 import dev.gilbe.dynamicinventory.compat.PanelSortScope;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
@@ -58,10 +59,17 @@ public abstract class BogoBulkTransferMixin {
     }
 
     @Inject(method = dynamicinventory$MOVE_ALL, at = @At("HEAD"), cancellable = true)
-    private static void dynamicinventory$keepStoredHotbars(EntityPlayer player, Container container,
-        SlotAccessor source, boolean sameItemOnly, CallbackInfo ci) {
+    private static void dynamicinventory$bulkTransfer(EntityPlayer player, Container container, SlotAccessor source,
+        boolean sameItemOnly, CallbackInfo ci) {
         if (source != null && (InventorySlotLocks.locked(container, source.getSlotNumber(), player)
-            || !sameItemOnly && PanelSortScope.reserved(source))) ci.cancel();
+            || !sameItemOnly && PanelSortScope.reserved(source)
+            || ExtraUtilitiesCompatibility.transferFromFilingCabinet(
+                player,
+                container,
+                source.getSlotNumber(),
+                sameItemOnly,
+                id -> PinnedSlots.isPinned(player, BogoSortAPI.getSlot(container, id)))))
+            ci.cancel();
     }
 
     @Inject(method = "moveItemStack", at = @At("HEAD"), cancellable = true)

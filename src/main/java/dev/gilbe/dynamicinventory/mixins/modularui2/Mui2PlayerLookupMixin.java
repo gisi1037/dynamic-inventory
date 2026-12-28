@@ -22,6 +22,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2PlayerInventory;
 import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
+import dev.gilbe.dynamicinventory.container.SlotAvailability;
 import dev.gilbe.dynamicinventory.inventory.AutomaticInventoryRouting;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
 
@@ -63,7 +64,7 @@ public abstract class Mui2PlayerLookupMixin extends Container {
                 int logical = dynamicinventory$logical(slot);
                 return logical >= 0 && logical < 9
                     && slot.getSlotGroup() != source.getSlotGroup()
-                    && slot.func_111238_b()
+                    && SlotAvailability.enabled(slot)
                     && PlayerInventoryTransfers.hasTransferRoom(slot, stack);
             })) return targets;
         return targets.stream()

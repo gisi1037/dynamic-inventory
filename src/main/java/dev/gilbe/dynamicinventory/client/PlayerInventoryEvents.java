@@ -9,6 +9,7 @@ import net.minecraftforge.client.event.GuiScreenEvent;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import dev.gilbe.dynamicinventory.api.InventoryUi;
+import dev.gilbe.dynamicinventory.compat.ExperimentalInventoryUiAdapters;
 import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 
 public final class PlayerInventoryEvents {
@@ -16,8 +17,10 @@ public final class PlayerInventoryEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void beforeInit(GuiScreenEvent.InitGuiEvent.Pre event) {
         if (!(event.gui instanceof GuiContainer)) return;
-        if (Minecraft.getMinecraft().thePlayer != null) InventoryUi
-            .attachRegistered(((GuiContainer) event.gui).inventorySlots, Minecraft.getMinecraft().thePlayer.inventory);
+        GuiContainer gui = (GuiContainer) event.gui;
+        if (Minecraft.getMinecraft().thePlayer != null
+            && !ExperimentalInventoryUiAdapters.contains(InventoryUi.findAdapter(gui.inventorySlots)))
+            InventoryUi.attachRegistered(gui.inventorySlots, Minecraft.getMinecraft().thePlayer.inventory);
         ContainerPanelAccess access = (ContainerPanelAccess) event.gui;
         if (access.dynamicinventory$panel() != null) access.dynamicinventory$panel()
             .restore();

@@ -95,7 +95,7 @@ public abstract class Mui2InventoryResizeMixin implements Mui2PanelAccess {
 
     @Inject(method = "onClose", at = @At("HEAD"))
     private void dynamicinventory$releasePanels(CallbackInfo ci) {
-        dynamicinventory$panels.close();
+        dynamicinventory$panels.closeScreen();
     }
 
     @Unique

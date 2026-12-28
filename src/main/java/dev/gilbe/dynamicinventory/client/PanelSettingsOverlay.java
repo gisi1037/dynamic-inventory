@@ -150,7 +150,6 @@ public final class PanelSettingsOverlay {
         private boolean roomy;
         private boolean dispatchingClick, rebuildPending;
         private boolean global, closing, groups;
-        private boolean showFluids;
         private int page, confirm = -1, groupPage, left, top, menuWidth;
         private String status = "";
         private final List<String> groupNames = new ArrayList<>();
@@ -159,7 +158,6 @@ public final class PanelSettingsOverlay {
             this.host = host;
             this.panel = panel;
             this.scope = scope;
-            showFluids = InventoryViewSettings.fluidPanelVisible;
             container = host.inventorySlots;
             slots = new ArrayList<>(container.inventorySlots);
             storageCapacity = InventoryLayout.of(Minecraft.getMinecraft().thePlayer.inventory)
@@ -414,11 +412,13 @@ public final class PanelSettingsOverlay {
             geometryFields.put("x", textField(editorX + inset, positionY, half - inset - 8, percent(draft.anchorX), 6));
             geometryFields
                 .put("y", textField(editorX + half + inset, positionY, half - inset, percent(draft.anchorY), 6));
-            if (panel != null && FluidSlotsView.available()) {
-                add(10, editorX, toolsY, half - 2, "Center panel");
-                add(74, editorX + half + 2, toolsY, editorWidth - half - 2, fluidPanelLabel());
-            } else add(10, editorX, toolsY, editorWidth, "Center selected panel");
-            add(1, editorX, layoutY, editorWidth, mainDraft.detached ? "Main: Detached" : "Main: Attached");
+            boolean resources = panel == null || panel.resourcePanelsAllowed();
+            boolean pins = resources && PackCompatibility.aePinnedPanel();
+            boolean fluids = resources && FluidSlotsView.available();
+            add(10, editorX, toolsY, pins ? half - 2 : editorWidth, pins ? "Center" : "Center selected panel");
+            if (pins) add(75, editorX + half + 2, toolsY, editorWidth - half - 2, pinsPanelLabel());
+            add(1, editorX, layoutY, fluids ? half - 2 : editorWidth, mainDraft.detached ? "Detached" : "Attached");
+            if (fluids) add(74, editorX + half + 2, layoutY, editorWidth - half - 2, fluidPanelLabel());
         }
 
         private GuiTextField textField(int x, int y, int width, String value, int length) {
@@ -528,8 +528,12 @@ public final class PanelSettingsOverlay {
             buttonList.add(new CompactButton(id, left + x, top + y, w, label));
         }
 
+        private String pinsPanelLabel() {
+            return mainDraft.pinsVisible() ? "Pins: On" : "Pins: Off";
+        }
+
         private String fluidPanelLabel() {
-            return showFluids ? "Fluids: On" : "Fluids: Off";
+            return mainDraft.fluidsVisible() ? "Fluids: On" : "Fluids: Off";
         }
 
         private void adjusters(int id, int y) {
@@ -545,9 +549,11 @@ public final class PanelSettingsOverlay {
                 closing = true;
                 return;
             }
-            if (id == 74) {
-                showFluids = !showFluids;
-                button.displayString = fluidPanelLabel();
+            if (id == 74 || id == 75) {
+                mainDraft = id == 74 ? mainDraft.resources(mainDraft.showPins, !mainDraft.fluidsVisible())
+                    : mainDraft.resources(!mainDraft.pinsVisible(), mainDraft.showFluids);
+                if (PlayerPanelSet.MAIN.equals(selected)) draft = mainDraft;
+                button.displayString = id == 74 ? fluidPanelLabel() : pinsPanelLabel();
                 return;
             }
             if (scope == Scope.FLUIDS) {
@@ -693,7 +699,6 @@ public final class PanelSettingsOverlay {
                         .equals(initialPanels.toJson())
                         && mainDraft.toJson()
                             .equals(initialMain.toJson())) {
-                        InventoryViewSettings.setFluidPanelVisible(showFluids);
                         closing = true;
                         return;
                     }
@@ -709,7 +714,6 @@ public final class PanelSettingsOverlay {
                     else if (panel == null) PlayerPanelProfiles.applyPanels(allocated, null, mainDraft);
                     else panel.apply(allocated, mainDraft, global);
                     if (panel != null) panel.reload();
-                    InventoryViewSettings.setFluidPanelVisible(showFluids);
                     closing = true;
                 } catch (IOException failure) {
                     status = failure.getMessage() == null ? "Save failed; previous layout retained"

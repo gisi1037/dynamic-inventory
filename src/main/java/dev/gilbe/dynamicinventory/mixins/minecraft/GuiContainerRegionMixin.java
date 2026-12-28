@@ -2,6 +2,8 @@ package dev.gilbe.dynamicinventory.mixins.minecraft;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.inventory.Slot;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -13,17 +15,22 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import dev.gilbe.dynamicinventory.client.AePinnedPanel;
 import dev.gilbe.dynamicinventory.client.ContainerPanelAccess;
 import dev.gilbe.dynamicinventory.client.DetachedChestPanel;
 import dev.gilbe.dynamicinventory.client.FluidSlotsView;
+import dev.gilbe.dynamicinventory.client.NativeContainerHooks;
 import dev.gilbe.dynamicinventory.client.NativeInventoryPanel;
 import dev.gilbe.dynamicinventory.client.SlotLockControls;
 import dev.gilbe.dynamicinventory.compat.PackCompatibility;
+import dev.gilbe.dynamicinventory.compat.ae2.PatternTargetPopup;
+import dev.gilbe.dynamicinventory.compat.enderio.ConduitLayout;
+import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
 
 @Mixin(GuiContainer.class)
-public abstract class GuiContainerRegionMixin extends GuiScreen implements ContainerPanelAccess {
+public abstract class GuiContainerRegionMixin extends GuiScreen implements ContainerPanelAccess, NativeContainerHooks {
 
     @Shadow
     protected int xSize;
@@ -43,6 +50,47 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
     @Shadow
     private net.minecraft.inventory.Slot getSlotAtPosition(int x, int y) {
         throw new AssertionError();
+    }
+
+    @Shadow
+    private void func_146977_a(Slot slot) {
+        throw new AssertionError();
+    }
+
+    @Override
+    public void dynamicinventory$drawPlayerSlots(int x, int y) {
+        GuiContainer gui = (GuiContainer) (Object) this;
+        ContainerInventoryRegion region = ContainerInventoryRegion.of(gui.inventorySlots);
+        theSlot = dynamicinventory$panel.isPlayerSection(x, y) ? getSlotAtPosition(x, y) : null;
+        if (theSlot != null && theSlot.inventory != region.inventory) theSlot = null;
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslatef(guiLeft, guiTop, 0);
+            RenderHelper.enableGUIStandardItemLighting();
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
+            for (int i = 0; i < region.getOrdinarySlotCount(); i++) {
+                Slot slot = gui.inventorySlots.getSlot(region.id(i));
+                if (slot.func_111238_b() && slot.xDisplayPosition >= -guiLeft && slot.yDisplayPosition >= -guiTop)
+                    func_146977_a(slot);
+            }
+            if (theSlot != null) {
+                GL11.glDisable(GL11.GL_LIGHTING);
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                int left = theSlot.xDisplayPosition, top = theSlot.yDisplayPosition;
+                drawGradientRect(left, top, left + 16, top + 16, 0x80FFFFFF, 0x80FFFFFF);
+            }
+        } finally {
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+    }
+
+    @Inject(method = "isMouseOverSlot", at = @At("HEAD"), cancellable = true)
+    private void dynamicinventory$excludeSlotsUnderPatternPopup(Slot slot, int x, int y,
+        CallbackInfoReturnable<Boolean> cir) {
+        if (this instanceof PatternTargetPopup popup && popup.dynamicinventory$patternTargetCovers(x, y))
+            cir.setReturnValue(false);
     }
 
     @Override
@@ -137,6 +185,12 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
 
     @Inject(method = "drawScreen", at = @At("HEAD"))
     private void dynamicinventory$dragFrame(int x, int y, float ticks, CallbackInfo ci) {
+        dynamicinventory$beforeDraw(x, y);
+    }
+
+    @Override
+    public void dynamicinventory$beforeDraw(int x, int y) {
+        if (this instanceof ConduitLayout conduit) conduit.dynamicinventory$refreshFilters();
         if (dynamicinventory$panel != null) {
             dynamicinventory$panel.updateModeOrigin();
             dynamicinventory$panel.updateAeDragFrame(x, y);
@@ -151,8 +205,13 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
             value = "INVOKE",
             target = "Lnet/minecraft/client/gui/inventory/GuiContainer;drawGuiContainerBackgroundLayer(FII)V"))
     private void dynamicinventory$background(GuiContainer gui, float ticks, int x, int y) {
-        if (dynamicinventory$panel == null) drawGuiContainerBackgroundLayer(ticks, x, y);
-        else dynamicinventory$panel.background(() -> drawGuiContainerBackgroundLayer(ticks, x, y));
+        dynamicinventory$drawBackground(gui, () -> drawGuiContainerBackgroundLayer(ticks, x, y), x, y);
+    }
+
+    @Override
+    public void dynamicinventory$drawBackground(GuiContainer gui, Runnable draw, int x, int y) {
+        if (dynamicinventory$panel == null) draw.run();
+        else dynamicinventory$panel.background(draw);
         dev.gilbe.dynamicinventory.client.HotbarBankPanel.draw(gui);
         FluidSlotsView.drawPanel(gui, x, y);
     }
@@ -163,8 +222,13 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
             value = "INVOKE",
             target = "Lnet/minecraft/client/gui/inventory/GuiContainer;drawGuiContainerForegroundLayer(II)V"))
     private void dynamicinventory$foreground(GuiContainer gui, int x, int y) {
-        if (dynamicinventory$panel == null) drawGuiContainerForegroundLayer(x, y);
-        else dynamicinventory$panel.foreground(() -> drawGuiContainerForegroundLayer(x, y), x, y);
+        dynamicinventory$drawForeground(gui, () -> drawGuiContainerForegroundLayer(x, y), x, y);
+    }
+
+    @Override
+    public void dynamicinventory$drawForeground(GuiContainer gui, Runnable draw, int x, int y) {
+        if (dynamicinventory$panel == null) draw.run();
+        else dynamicinventory$panel.foreground(draw, x, y);
         if (PackCompatibility.aePinnedPanel()) {
             GL11.glPushMatrix();
             try {
@@ -178,30 +242,30 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$bar(int x, int y, int button, CallbackInfo ci) {
+        if (dynamicinventory$press(x, y, button)) ci.cancel();
+    }
+
+    @Override
+    public boolean dynamicinventory$press(int x, int y, int button) {
         if (FluidSlotsView.pointer(this, x, y, button, true)) {
-            ci.cancel();
-            return;
+            return true;
         }
         SlotLockControls.beginClick();
-        if (SlotLockControls.isToggle(button) && SlotLockControls.toggle(getSlotAtPosition(x, y), button)) {
-            ci.cancel();
-            return;
+        if (SlotLockControls.isToggle(button) && SlotLockControls.toggle(dynamicinventory$slotAt(x, y), button)) {
+            return true;
         }
         if (dynamicinventory$panel != null && dynamicinventory$panel.pointerAePanels(x, y, button, true)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (dev.gilbe.dynamicinventory.client.HotbarBankPanel
             .pointer((GuiContainer) (Object) this, x, y, button, true)) {
-            ci.cancel();
-            return;
+            return true;
         }
         DetachedChestPanel floating = DetachedChestPanel.of(this);
         if (floating != null && floating.pointer(x, y, button, true)) {
-            ci.cancel();
-            return;
+            return true;
         }
-        if (dynamicinventory$panel != null && dynamicinventory$panel.scrollbar(x, y)) ci.cancel();
+        return dynamicinventory$panel != null && dynamicinventory$panel.scrollbar(x, y);
     }
 
     @Inject(method = "func_146977_a", at = @At("RETURN"))
@@ -212,58 +276,60 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
     @Inject(method = "handleMouseClick", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$panelQuickMove(net.minecraft.inventory.Slot slot, int id, int button, int mode,
         CallbackInfo ci) {
-        if (mode != 1 || (button != 0 && button != 1)) return;
-        if (FluidSlotsView.shiftClick(this, slot, button)) {
-            ci.cancel();
-            return;
-        }
-        if (PackCompatibility.aePinnedPanel() && AePinnedPanel.depositMatching(this, id)) {
-            ci.cancel();
-            return;
-        }
+        if (dynamicinventory$quickMove(slot, id, button, mode)) ci.cancel();
+    }
+
+    @Override
+    public boolean dynamicinventory$quickMove(net.minecraft.inventory.Slot slot, int id, int button, int mode) {
+        if (mode != 1 || (button != 0 && button != 1)) return false;
+        if (FluidSlotsView.shiftClick(this, slot, button)) return true;
+        if (PackCompatibility.aePinnedPanel() && AePinnedPanel.depositMatching(this, id)) return true;
         DetachedChestPanel floating = DetachedChestPanel.of(this);
-        if (floating != null && floating.quickMoveToMain(id)) ci.cancel();
+        return floating != null && floating.quickMoveToMain(id);
     }
 
     @Inject(method = "mouseClickMove", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$move(int x, int y, int button, long elapsed, CallbackInfo ci) {
+        if (dynamicinventory$drag(x, y)) ci.cancel();
+    }
+
+    @Override
+    public boolean dynamicinventory$drag(int x, int y) {
         if (FluidSlotsView.pointer(this, x, y, -1, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (dynamicinventory$panel != null && dynamicinventory$panel.pointerAePanels(x, y, -1, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (dev.gilbe.dynamicinventory.client.HotbarBankPanel.pointer((GuiContainer) (Object) this, x, y, -1, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         DetachedChestPanel floating = DetachedChestPanel.of(this);
-        if (floating != null && floating.pointer(x, y, -1, false)) ci.cancel();
+        return floating != null && floating.pointer(x, y, -1, false);
     }
 
     @Inject(method = "mouseMovedOrUp", at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$release(int x, int y, int button, CallbackInfo ci) {
+        if (dynamicinventory$releasePointer(x, y, button)) ci.cancel();
+    }
+
+    @Override
+    public boolean dynamicinventory$releasePointer(int x, int y, int button) {
         if (FluidSlotsView.pointer(this, x, y, button, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (SlotLockControls.finishToggle(this, button)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (dynamicinventory$panel != null && dynamicinventory$panel.pointerAePanels(x, y, button, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         if (dev.gilbe.dynamicinventory.client.HotbarBankPanel
             .pointer((GuiContainer) (Object) this, x, y, button, false)) {
-            ci.cancel();
-            return;
+            return true;
         }
         DetachedChestPanel floating = DetachedChestPanel.of(this);
-        if (floating != null && floating.pointer(x, y, button, false)) ci.cancel();
+        return floating != null && floating.pointer(x, y, button, false);
     }
 
     // Reviewed vanilla locals: outside flag after guiLeft/guiTop in press and release respectively.
@@ -277,7 +343,8 @@ public abstract class GuiContainerRegionMixin extends GuiScreen implements Conta
         return dynamicinventory$outside(original, x, y);
     }
 
-    private boolean dynamicinventory$outside(boolean original, int x, int y) {
+    @Override
+    public boolean dynamicinventory$outside(boolean original, int x, int y) {
         var fluids = FluidSlotsView.bounds(this);
         if (fluids != null && fluids.contains(x, y)) return false;
         dev.gilbe.dynamicinventory.client.InventoryPanelLayout.Rect hotbars = dev.gilbe.dynamicinventory.client.HotbarBankPanel

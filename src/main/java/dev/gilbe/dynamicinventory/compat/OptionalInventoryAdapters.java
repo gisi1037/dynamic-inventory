@@ -30,7 +30,8 @@ final class OptionalInventoryAdapters {
             .getIndexedModList()
             .get(modId)
             .getVersion();
-        if (version.equals(loaded) || alternate != null && alternate.equals(loaded)) return true;
+        if (PackCompatibility.matchesVersion(modId, version) || alternate != null && alternate.equals(loaded))
+            return true;
         // Skip only this integration. Do not guess that the same slot/transfer contract survived an update.
         DynamicInventory.LOG.warn(
             "Skipping inventory adapters for {} {}: reviewed versions are {}",

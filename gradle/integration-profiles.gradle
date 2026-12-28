@@ -5,16 +5,21 @@ def profile = providers.gradleProperty("inventoryProfile").getOrElse("isolated")
 def keys = [isolated: "rc2", "rc2-mui2": "rc2", "rc2-backhand": "rc2",
     "rc2-integration": "rc2", "daily-2026-10-19": "daily-2026-10-19",
     "daily-2026-10-27-803": "daily-2026-10-27-803", "gtnh-2.9.0": "gtnh-2.9.0", "gtnh-2.9.1": "gtnh-2.9.1",
-    "gtnh-2.9.2": "gtnh-2.9.2", "daily-development": "gtnh-2.9.2"]
+    "gtnh-2.9.2": "gtnh-2.9.2", "daily-development": "gtnh-2.9.2", "daily-865": "gtnh-2.9.2"]
 if (!keys.containsKey(profile)) throw new GradleException("Unknown inventoryProfile: " + profile)
 def properties = new Properties()
 file("src/main/resources/integration-profiles.properties").withInputStream { properties.load(it) }
 def prefix = keys[profile] + "."
 def pins = properties.findAll { key, value -> key.startsWith(prefix) }
     .collectEntries { key, value -> [(key.substring(prefix.length())): value] }
+if (profile == "daily-865") {
+    def overrides = profile + "."
+    pins.putAll(properties.findAll { key, value -> key.startsWith(overrides) }
+        .collectEntries { key, value -> [(key.substring(overrides.length())): value] })
+}
 ext.inventoryPins = pins
 ext.inventoryPackTarget = pins.target
-ext.inventoryFullIntegration = profile in ["rc2-integration", "daily-2026-10-19", "daily-2026-10-27-803", "gtnh-2.9.0", "gtnh-2.9.1", "gtnh-2.9.2", "daily-development"]
+ext.inventoryFullIntegration = profile in ["rc2-integration", "daily-2026-10-19", "daily-2026-10-27-803", "gtnh-2.9.0", "gtnh-2.9.1", "gtnh-2.9.2", "daily-development", "daily-865"]
 ext.inventoryBackhand = inventoryFullIntegration || profile == "rc2-backhand"
 ext.inventoryPin = { String name ->
     if (!pins[name]) throw new GradleException("Missing integration pin: " + prefix + name)

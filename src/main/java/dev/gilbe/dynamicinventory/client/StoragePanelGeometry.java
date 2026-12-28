@@ -1,5 +1,7 @@
 package dev.gilbe.dynamicinventory.client;
 
+import dev.gilbe.dynamicinventory.compat.AvaritiaddonsCompatibility;
+
 /** Reviewed storage sheets keep their native UVs; the old player band's frame is never part of the header. */
 public final class StoragePanelGeometry {
 
@@ -88,8 +90,11 @@ public final class StoragePanelGeometry {
                 contentBottom + (slots > 1 ? 2 : 8),
                 false);
         }
-        if (screen.equals("wanion.avaritiaddons.block.chest.compressed.GuiCompressedChest"))
+        if (screen.equals(AvaritiaddonsCompatibility.COMPRESSED_GUI)
+            || screen.equals(AvaritiaddonsCompatibility.INFINITY_GUI))
             return new StoragePanelGeometry(0, width, contentBottom + 8, contentBottom + 2, false);
+        if (screen.equals(AvaritiaddonsCompatibility.AUTO_CRAFTER_GUI))
+            return new StoragePanelGeometry(0, width, contentBottom + 12, contentBottom + 11, true);
         for (String type : new String[] {
             "Churn", "Oven", "Quern", "PamAnimalTrap", "PamFishTrap", "PamApiary", "PamGrinder", "PamPresser" })
             if (screen.equals("com.pam.harvestcraft.Gui" + type))

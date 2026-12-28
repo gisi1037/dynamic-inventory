@@ -8,6 +8,7 @@ import appeng.client.gui.slots.VirtualMEMonitorableSlot;
 import appeng.client.gui.slots.VirtualMEPinSlot;
 import dev.gilbe.dynamicinventory.client.ContainerPanelAccess;
 import dev.gilbe.dynamicinventory.client.FluidSlotsView;
+import dev.gilbe.dynamicinventory.client.NativeInventoryPanel;
 import dev.gilbe.dynamicinventory.mixins.appliedenergistics2.AeFluidGuiAccess;
 import dev.gilbe.dynamicinventory.network.FluidSlotSync.Source;
 
@@ -19,9 +20,13 @@ public final class AeFluidInput {
         if (!(screen instanceof GuiMEMonitorable terminal) || !(terminal instanceof AeFluidGuiAccess slots))
             return false;
         ContainerPanelAccess position = (ContainerPanelAccess) screen;
-        int localX = x - position.dynamicinventory$left() + 1;
-        int localY = y - position.dynamicinventory$top() + 1;
-        for (var slot : slots.dynamicinventory$virtualSlots()) {
+        NativeInventoryPanel panel = position.dynamicinventory$panel();
+        // AE2 paints virtual slots in the native terminal frame, which can move independently of the outer GUI.
+        int localX = x - (panel == null ? position.dynamicinventory$left() : panel.nativeHeaderLeft()) + 1;
+        int localY = y - (panel == null ? position.dynamicinventory$top() : panel.nativeHeaderTop()) + 1;
+        var virtualSlots = slots.dynamicinventory$virtualSlots();
+        for (int index = virtualSlots.size() - 1; index >= 0; index--) {
+            var slot = virtualSlots.get(index);
             if (!slot.isHovered(localX, localY)) continue;
             if (slot instanceof VirtualMEMonitorableSlot && !(slot instanceof VirtualMEPinSlot)
                 && slot.getAEStack() instanceof IAEFluidStack fluid

@@ -15,6 +15,7 @@ import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import dev.gilbe.dynamicinventory.compat.PackCompatibility;
+import dev.gilbe.dynamicinventory.compat.ae2.PatternTargetPopup;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2InventoryTransfers;
 import dev.gilbe.dynamicinventory.compat.mui2.Mui2PanelAccess;
 import dev.gilbe.dynamicinventory.inventory.InventoryLayout;
@@ -82,6 +83,10 @@ public final class Mui2PendingInputEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void beforeMouseInput(MouseInputEvent.Pre event) {
         if (cancelMouseInput(event)) return;
+        if (event.gui instanceof PatternTargetPopup popup && popup.dynamicinventory$handlePatternTargetMouse()) {
+            event.setCanceled(true);
+            return;
+        }
         if (!(event.gui instanceof IMuiScreen mui) || !(mui.getScreen() instanceof Mui2PanelAccess access)) {
             Minecraft mc = Minecraft.getMinecraft();
             int x = Mouse.getEventX() * event.gui.width / mc.displayWidth;

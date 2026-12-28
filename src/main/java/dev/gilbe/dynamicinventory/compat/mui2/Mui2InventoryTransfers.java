@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 
 import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
+import dev.gilbe.dynamicinventory.container.SlotAvailability;
 import dev.gilbe.dynamicinventory.inventory.InventorySlotLocks;
 
 public final class Mui2InventoryTransfers {
@@ -42,7 +43,7 @@ public final class Mui2InventoryTransfers {
     }
 
     private static boolean canMove(EntityPlayer player, Slot slot) {
-        return slot.func_111238_b() && slot.getHasStack()
+        return SlotAvailability.enabled(slot) && slot.getHasStack()
             && PlayerInventoryTransfers.ordinarySource(player, slot)
             && slot.canTakeStack(player);
     }

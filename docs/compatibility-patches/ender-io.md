@@ -28,9 +28,9 @@ retain the native armor action and use real player/charging-slot roles.
 Conduit added sources respect the native visibility of each upgrade slot.
 
 Inventory Panel extraction/crafting slot lists include all bound ordinary storage, excluding reserved hotbar-bank rows. Ghost controls, tooltips and text fields follow the native machine origin.
-Conduit tabs keep the modular player section available and rebuild its decorator
-when native tab initialization changes the screen size. Native filter objects,
-callbacks and packet payloads remain owned by Ender IO.
+Conduit tabs keep the modular player section available. The decorator measures
+the native buttons and ghost slots again after a tab switch or filter change.
+Ender IO owns filter objects, callbacks and packet payloads.
 
 Power Monitor, Experience Obelisk, Hypercube, Ender IO's remote view and conduit
 selector do not expose an ordinary player-slot binding. They retain their native

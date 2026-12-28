@@ -1,17 +1,26 @@
 package dev.gilbe.dynamicinventory.compat;
 
+import java.util.Arrays;
+import java.util.function.IntPredicate;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.ItemStack;
 
 import dev.gilbe.dynamicinventory.api.InventoryUi;
 import dev.gilbe.dynamicinventory.api.InventoryUiAdapter;
 import dev.gilbe.dynamicinventory.api.NativeUiLayout;
+import dev.gilbe.dynamicinventory.container.ContainerInventoryRegion;
+import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
+import dev.gilbe.dynamicinventory.inventory.InventoryShape;
 
 /** Exact Extra Utilities 1.2.12 hosts, including item-backed contents and dynamic generator widgets. */
 public final class ExtraUtilitiesCompatibility {
 
+    private static final String FILING_CABINET = "com.rwtema.extrautils.gui.ContainerFilingCabinet";
     private static final String[][] HOSTS = {
-        { "filing-cabinet", "com.rwtema.extrautils.gui.ContainerFilingCabinet",
-            "com.rwtema.extrautils.gui.GuiFilingCabinet" },
+        { "filing-cabinet", FILING_CABINET, "com.rwtema.extrautils.gui.GuiFilingCabinet" },
         { "filter", "com.rwtema.extrautils.gui.ContainerFilter", "com.rwtema.extrautils.gui.GuiFilter" },
         { "sorting-pipe", "com.rwtema.extrautils.gui.ContainerFilterPipe", "com.rwtema.extrautils.gui.GuiFilterPipe" },
         { "golden-bag", "com.rwtema.extrautils.gui.ContainerHoldingBag", "com.rwtema.extrautils.gui.GuiHoldingBag" },
@@ -26,6 +35,40 @@ public final class ExtraUtilitiesCompatibility {
             "com.rwtema.extrautils.tileentity.enderconstructor.DynamicGuiEnderConstructor" } };
 
     private ExtraUtilitiesCompatibility() {}
+
+    public static boolean transferFromFilingCabinet(EntityPlayer player, Container container, int sourceId,
+        boolean sameItemOnly, IntPredicate pinned) {
+        if (!container.getClass()
+            .getName()
+            .equals(FILING_CABINET) || sourceId < 0 || sourceId >= container.inventorySlots.size()) return false;
+        var region = ContainerInventoryRegion.of(container);
+        if (region == null || region.inventory != player.inventory) return false;
+        int cabinetSlots = region.id(InventoryShape.HOTBAR_SLOTS);
+        if (sourceId >= cabinetSlots) return false;
+        if (player.openContainer != container || !container.canInteractWith(player)
+            || player.inventory.getItemStack() != null) return true;
+
+        Slot selectedSlot = container.getSlot(sourceId);
+        ItemStack selected = selectedSlot.getStack();
+        if (selected == null || !selectedSlot.canTakeStack(player)) return true;
+        int[] targets = region.destinations(cabinetSlots, container.inventorySlots.size(), true);
+        if (targets == null) return true;
+        targets = Arrays.stream(targets)
+            .filter(id -> !pinned.test(id))
+            .toArray();
+        // Cabinet slots can contain more than one stack. Route a copy, then write the exact
+        // remainder through the native slot. Compaction is deferred until the cabinet ticks.
+        for (int id = 0; id < cabinetSlots; id++) {
+            Slot source = container.getSlot(id);
+            ItemStack stored = source.getStack();
+            if (stored == null || (sameItemOnly && !stored.isItemEqual(selected)) || !source.canTakeStack(player))
+                continue;
+            ItemStack remaining = stored.copy();
+            if (PlayerInventoryTransfers.mergeToPlayer(container, remaining, targets))
+                source.putStack(remaining.stackSize == 0 ? null : remaining);
+        }
+        return true;
+    }
 
     public static void registerInventoryAdapters() {
         for (String[] host : HOSTS) InventoryUi.register(

@@ -246,6 +246,17 @@ For GUIs that share an already registered container but need different layout ge
 
 ## Qualification sequence
 
+Rolling daily builds accept new mod version labels when the integration classes
+match a reviewed implementation. Newer hosts can also qualify through direct
+checks of the methods and call sites their adapters use. The opening handshake
+still checks that both peers enable the same inventory capabilities and agree
+on each opened window's slot map.
+
+After reviewing a changed implementation, regenerate `daily-mod-contracts.tsv`
+with `scripts/generate-daily-mod-contracts.py`. Pass a tab-separated file of
+mod IDs and paths to the reviewed production jars. Include retained baselines
+and check that class names composed dynamically by the adapter are covered.
+
 1. Capture and review the audit JSON while the intended GUI is open; retain the exact target mod/profile provenance. The API has focused development coverage for native, MUI2 and capacity paths; an audit by itself still does not qualify a GUI.
 2. Generate an external scaffold and resolve every `reasons[]`, missing legacy index, duplicate index, and transfer/header question by inspecting source or observed runtime behavior.
 3. Implement the narrowest adapter required. Preserve the canonical server container and avoid introducing duplicate item stores or alternate synchronization.
@@ -296,3 +307,11 @@ behavior. `NativeUiLayout.maximumVisibleRows(3)` can also cap a developer-owned
 presentation while retaining its fixed player columns.
 
 Keep the inventory core independent of the UI framework and native GUIs as the default. The public MUI2 factory above supports developer-owned MUI2 panels with live player slots; it does not convert existing native GT screens or qualify an entire mod. Keep the native presentation-only overlay opt-in, and do not layer MUI2 `ItemSlot` widgets on a native container's slots.
+
+## Experimental inventory candidates
+
+On GTNH 2.9.1 or 2.9.2, start both peers with `-Ddynamicinventory.experimentalInventoryInterfaces=true` to try the unverified native candidates. Existing adapters take precedence. The experimental declarations use exact container and screen names and require a standard player slot region. Shift-click from added slots is deferred until the native transfer rules are reviewed.
+
+Close the current interface and run `/dinvcompare original` or `/dinvcompare custom`, then reopen the same machine. `/dinvcompare` reports the current mode. The command applies to experimental interfaces for your connection and preserves your inventory capacity, stored items, and global rules. It resets to custom when you reconnect.
+
+For comparison in a disposable test save, restart with `-Ddynamicinventory.debug.originalInterfaces=true`. This disables Dynamic Inventory's gameplay hooks and uses the original inventory capacity. Use a separate copy of any test save when switching to this mode.

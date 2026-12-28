@@ -81,12 +81,12 @@ public final class FluidSlotsView extends Gui {
     }
 
     Rect bounds() {
-        return InventoryViewSettings.fluidPanelVisible && available() ? bounds : null;
+        return available() ? bounds : null;
     }
 
     public static Rect bounds(GuiScreen screen) {
-        DetachedChestPanel host = DetachedChestPanel.of(screen);
-        return host == null ? null
+        DetachedChestPanel host = DetachedChestPanel.resourceHost(screen);
+        return host == null || !host.fluidsVisible() ? null
             : host.fluidSlots()
                 .bounds();
     }
@@ -253,12 +253,12 @@ public final class FluidSlotsView extends Gui {
     }
 
     private static DetachedChestPanel displayedHost(GuiScreen screen) {
-        if (!InventoryViewSettings.fluidPanelVisible || !available()
-            || !(screen instanceof GuiContainer gui)
+        if (!available() || !(screen instanceof GuiContainer gui)
             || Minecraft.getMinecraft().thePlayer == null
             || Minecraft.getMinecraft().thePlayer.openContainer != gui.inventorySlots
             || gui instanceof PlayerInventoryScreen player && player.layoutSettingsOpen()) return null;
-        return DetachedChestPanel.of(screen);
+        DetachedChestPanel host = DetachedChestPanel.resourceHost(screen);
+        return host != null && host.fluidsVisible() ? host : null;
     }
 
     static boolean wheel(GuiScreen screen, int x, int y, int direction) {

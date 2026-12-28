@@ -3,10 +3,12 @@ package dev.gilbe.dynamicinventory.compat.mui2;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -27,6 +29,7 @@ import com.cleanroommc.modularui.widget.AbstractScrollWidget;
 import com.cleanroommc.modularui.widget.WidgetTree;
 import com.cleanroommc.modularui.widget.sizer.Area;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 
 import dev.gilbe.dynamicinventory.client.AePinnedPanel;
@@ -61,6 +64,7 @@ public final class Mui2DetachedPanels {
     private boolean centered;
     private boolean updating;
     private boolean overlayOpen;
+    private Set<String> startupPanels;
     private boolean hoverCurrent;
     private int hoverX, hoverY;
 
@@ -112,6 +116,11 @@ public final class Mui2DetachedPanels {
         hoverCurrent = false;
     }
 
+    public void closeScreen() {
+        close();
+        startupPanels = null;
+    }
+
     /** Called after native resizing, before hover calculation, rendering and mouse dispatch. */
     public void update(ModularScreen screen) {
         update(screen, false);
@@ -158,7 +167,11 @@ public final class Mui2DetachedPanels {
                     2,
                     auxiliary(screen),
                     slotIds,
-                    profileKey);
+                    profileKey,
+                    !Mui2CompactMachineHosts.isFactoryManager(
+                        screen.getOwner(),
+                        screen.getMainPanel()
+                            .getName()));
                 ((ContainerPanelAccess) host).dynamicinventory$floating(controller);
             }
             long previousRevision = controller.revision();
@@ -222,10 +235,11 @@ public final class Mui2DetachedPanels {
             }
             controller.attachedControl(controlBounds(screen, machine));
             boolean previousOverlay = overlayOpen;
+            // MUI2 disables the original panel while it draws the drag preview in the foreground.
             overlayOpen = screen.getPanelManager()
                 .getOpenPanels()
                 .stream()
-                .anyMatch(Mui2OverlayPopups::isOverlay);
+                .anyMatch(this::isPopup);
             if (previousOverlay != overlayOpen) invalidateHover();
         } finally {
             updating = false;
@@ -247,8 +261,7 @@ public final class Mui2DetachedPanels {
 
     private PlayerInventoryWidgetGroup findGroup(ModularScreen screen) {
         for (ModularPanel panel : screen.getPanelManager()
-            .getOpenPanels()) {
-            if (Mui2OverlayPopups.isOverlay(panel)) continue;
+            .getReverseOpenPanels()) {
             ArrayDeque<IWidget> pending = new ArrayDeque<>();
             pending.add(panel);
             while (!pending.isEmpty()) {
@@ -340,6 +353,28 @@ public final class Mui2DetachedPanels {
         return new Rect(area.x, area.y, area.width, Math.min(area.height, Math.max(24, bottom - area.y)));
     }
 
+    // The LHC pins its overview button above a bottom-aligned stack. Close the gap below that
+    // button without changing the spacing between the lower controls or the controller slot.
+    private void compactControlColumn(IWidget column) {
+        Area bounds = column.getArea();
+        int next = Integer.MAX_VALUE;
+        for (IWidget child : column.getChildren()) {
+            if (!child.isEnabled()) continue;
+            Area area = child.getArea();
+            if (!child.getChildren()
+                .isEmpty() || area.x != bounds.x || area.width != 18 || area.height != 18) return;
+            if (area.y > bounds.y) next = Math.min(next, area.y);
+        }
+        if (next == Integer.MAX_VALUE || next <= bounds.y + 22) return;
+        int gap = next - (bounds.y + 18);
+        remember(column);
+        bounds.height -= gap;
+        for (IWidget child : column.getChildren()) {
+            Area area = child.getArea();
+            if (child.isEnabled() && area.y >= next) move(child, area.x, area.y - gap);
+        }
+    }
+
     /** Inventory-row siblings such as multiblock controller buttons must lose the inventory's added empty space. */
     private void compactMachineSiblings() {
         Area inventory = group.getArea();
@@ -363,6 +398,10 @@ public final class Mui2DetachedPanels {
                         last = Math.max(last, widget.getArea().y + widget.getArea().height);
                     } else pending.addAll(widget.getChildren());
                 }
+                if (first == inventory.y && last <= inventory.y + inventory.height + 4
+                    && sibling instanceof Flow
+                    && area.width == 18
+                    && area.y == first) compactControlColumn(sibling);
                 if (first == Integer.MAX_VALUE || first <= inventory.y || last > inventory.y + inventory.height + 4)
                     continue;
                 int delta = inventory.y - first;
@@ -380,11 +419,31 @@ public final class Mui2DetachedPanels {
     private List<Rect> auxiliary(ModularScreen screen) {
         List<Rect> result = new ArrayList<>();
         for (ModularPanel panel : screen.getPanelManager()
-            .getOpenPanels()) if (panel != owner && !Mui2OverlayPopups.isOverlay(panel)) {
+            .getOpenPanels()) if (panel != owner && !isPopup(panel)) {
                 Area area = panel.getArea();
                 result.add(new Rect(area.x, area.y, area.width, area.height));
             }
         return result;
+    }
+
+    private boolean isPopup(ModularPanel panel) {
+        if (panel == owner) return false;
+        String name = panel.getName();
+        return Mui2OverlayPopups
+            .isOverlay(panel.isMainPanel(), name, startupPanels == null || startupPanels.contains(name));
+    }
+
+    boolean popupCovers(ModularScreen screen, int x, int y) {
+        if (controller == null) return false;
+        boolean dragging = screen.getContext()
+            .hasDraggable();
+        // The moving panel owns the pointer while its preview is drawn outside its original bounds.
+        for (ModularPanel panel : screen.getPanelManager()
+            .getOpenPanels()) {
+            if (isPopup(panel) && (Mui2OverlayPopups.contains(panel, x, y) || dragging && !panel.isEnabled()))
+                return true;
+        }
+        return false;
     }
 
     private Rect controlBounds(ModularScreen screen, Rect machine) {
@@ -445,6 +504,13 @@ public final class Mui2DetachedPanels {
     }
 
     public void drawBackground(ModularScreen screen) {
+        if (startupPanels == null) {
+            // Native panes present on the first visible frame are part of the screen's layout.
+            // Panels admitted after that frame are popups, including synced machine dialogs.
+            startupPanels = new HashSet<>();
+            for (ModularPanel panel : screen.getPanelManager()
+                .getOpenPanels()) startupPanels.add(panel.getName());
+        }
         update(screen, true);
         if (controller == null) return;
         if (controller.detached()) {
@@ -459,7 +525,7 @@ public final class Mui2DetachedPanels {
         refreshHover(screen, x, y);
         FluidSlotsView.drawPanel(host, x, y);
         if (overlayOpen) {
-            boolean hover = !Mui2OverlayPopups.covers(screen, x, y);
+            boolean hover = !popupCovers(screen, x, y);
             if (!PanelSettingsOverlay.isOpen(host)) controller.drawControl(Mui2PanelFrame.textColor(owner), hover);
             if (PackCompatibility.aePinnedPanel()) AePinnedPanel.draw(host, x, y, hover);
         }
@@ -488,6 +554,9 @@ public final class Mui2DetachedPanels {
         // Its original candidates were measured while the widgets still had their attached bounds.
         for (ModularPanel panel : screen.getPanelManager()
             .getOpenPanels()) ((Mui2PanelHoverAccess) panel).dynamicinventory$findHoveredWidgets();
+        var context = screen.getContext();
+        if (popupCovers(screen, context.getAbsMouseX(), context.getAbsMouseY())) owner.getHovering()
+            .removeIf(hover -> hover.getElement() instanceof ItemSlot item && widgets.contains(item));
     }
 
     private boolean hasProjectedLayout() {

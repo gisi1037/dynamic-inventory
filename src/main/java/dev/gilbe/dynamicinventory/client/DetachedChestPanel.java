@@ -34,6 +34,7 @@ public final class DetachedChestPanel extends Gui {
     private static final ResourceLocation ATLAS = new ResourceLocation("textures/gui/container/inventory.png");
     private final GuiContainer gui;
     private final ContainerPanelAccess access;
+    private final boolean resourcePanelsAllowed;
     private Rect machine;
     private Rect nativeLayoutAnchor;
     private final Rect viewport;
@@ -113,7 +114,13 @@ public final class DetachedChestPanel extends Gui {
     /** Presentation-only framework binding. The caller supplies existing, canonical container slot IDs. */
     public DetachedChestPanel(GuiContainer gui, Rect machine, Rect attached, int style, int border, int crop,
         int corners, List<Rect> auxiliary, int[] ordinarySlots, String profileKey) {
+        this(gui, machine, attached, style, border, crop, corners, auxiliary, ordinarySlots, profileKey, true);
+    }
+
+    public DetachedChestPanel(GuiContainer gui, Rect machine, Rect attached, int style, int border, int crop,
+        int corners, List<Rect> auxiliary, int[] ordinarySlots, String profileKey, boolean resourcePanelsAllowed) {
         this.gui = gui;
+        this.resourcePanelsAllowed = resourcePanelsAllowed;
         this.machine = machine;
         fixed.add(machine);
         fixed.addAll(auxiliary);
@@ -162,6 +169,31 @@ public final class DetachedChestPanel extends Gui {
 
     public String key() {
         return key;
+    }
+
+    static DetachedChestPanel resourceHost(GuiScreen screen) {
+        DetachedChestPanel host = of(screen);
+        return host != null && host.resourcePanelsAllowed() ? host : null;
+    }
+
+    boolean fluidsVisible() {
+        return resourcePanelsAllowed && main().profile.fluidsVisible();
+    }
+
+    boolean pinsVisible() {
+        return resourcePanelsAllowed && main().profile.pinsVisible();
+    }
+
+    void togglePins() throws IOException {
+        boolean visible = !pinsVisible();
+        PlayerPanelProfile saved = PlayerPanelProfiles.resolve(key);
+        PlayerPanelProfiles.save(key, saved.resources(visible, saved.showFluids));
+        main().profile = main().profile.resources(visible, main().profile.showFluids);
+        inherited = false;
+    }
+
+    boolean resourcePanelsAllowed() {
+        return resourcePanelsAllowed;
     }
 
     public PlayerPanelProfile displayedProfile(String id) {
@@ -478,7 +510,7 @@ public final class DetachedChestPanel extends Gui {
     }
 
     private Rect fluidPanel() {
-        return fluidSlots.bounds();
+        return fluidsVisible() ? fluidSlots.bounds() : null;
     }
 
     FluidSlotsView fluidSlots() {
@@ -1168,7 +1200,8 @@ public final class DetachedChestPanel extends Gui {
                     int corner = PanelChrome.corner(bounds, mx, my);
                     if (panelGap(panel) != 0) PanelChrome.grips(bounds, corner);
                     else if (corner != 0) PanelChrome.grip(bounds, corner, true);
-                    int pinsOffset = panel.main() && PackCompatibility.aePinnedPanel() ? 13 : 0;
+                    int pinsOffset = panel.main() && resourcePanelsAllowed && PackCompatibility.aePinnedPanel() ? 13
+                        : 0;
                     int labelWidth = Math.max(0, bounds.width - (panel.main() ? 74 : 32) - pinsOffset);
                     mc.fontRenderer.drawString(
                         mc.fontRenderer.trimStringToWidth(

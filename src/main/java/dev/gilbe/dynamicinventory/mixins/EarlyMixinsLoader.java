@@ -2,6 +2,7 @@ package dev.gilbe.dynamicinventory.mixins;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,6 +11,7 @@ import com.gtnewhorizon.gtnhmixins.IEarlyMixinLoader;
 
 import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
 import dev.gilbe.dynamicinventory.compat.BackhandCompatibility;
+import dev.gilbe.dynamicinventory.compat.InventoryDebug;
 
 @IFMLLoadingPlugin.MCVersion("1.7.10")
 public class EarlyMixinsLoader implements IFMLLoadingPlugin, IEarlyMixinLoader {
@@ -47,6 +49,7 @@ public class EarlyMixinsLoader implements IFMLLoadingPlugin, IEarlyMixinLoader {
 
     @Override
     public List<String> getMixins(Set<String> loadedCoreMods) {
+        if (InventoryDebug.ORIGINAL_INTERFACES) return Collections.emptyList();
         boolean backhand = loadedCoreMods.contains("xonin.backhand.coremod.BackhandLoadingPlugin")
             || getClass().getClassLoader()
                 .getResource("xonin/backhand/coremod/BackhandLoadingPlugin.class") != null;

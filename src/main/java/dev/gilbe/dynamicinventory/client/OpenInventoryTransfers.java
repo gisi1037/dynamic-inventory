@@ -28,7 +28,7 @@ final class OpenInventoryTransfers {
             : container.inventorySlots;
         List<Slot> targets = panel == null ? null : new ArrayList<>();
         for (Slot slot : candidates) {
-            if (!OpenInventorySlots.external(slot, player, mui1, mui2)) continue;
+            if (!slot.func_111238_b() || !OpenInventorySlots.external(slot, player, mui1, mui2)) continue;
             if (quickMove && mui2 && Mui2.sameGroup(source, slot)) continue;
             if (accepts(slot, stack)) return true;
             if (targets != null) targets.add(slot);
@@ -50,7 +50,7 @@ final class OpenInventoryTransfers {
         boolean mui1 = PackCompatibility.supports("modularui"), mui2 = PackCompatibility.supports("modularui2");
         boolean canPull = accepts(source, stack);
         for (Slot target : container.inventorySlots) {
-            if (!OpenInventorySlots.external(target, player, mui1, mui2)) continue;
+            if (!target.func_111238_b() || !OpenInventorySlots.external(target, player, mui1, mui2)) continue;
             boolean push = target.yDisplayPosition < source.yDisplayPosition ? pushAbove : pushBelow;
             if (push && accepts(target, stack)) return true;
             if (!push && canPull && matches(stack, target.getStack()) && target.canTakeStack(player)) return true;

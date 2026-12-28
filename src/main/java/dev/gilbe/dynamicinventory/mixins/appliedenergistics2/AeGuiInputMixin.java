@@ -13,10 +13,21 @@ import appeng.client.gui.implementations.GuiUpgradeable;
 import dev.gilbe.dynamicinventory.client.ContainerPanelAccess;
 import dev.gilbe.dynamicinventory.client.NativeInventoryPanel;
 import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsUpgradeTooltip;
+import dev.gilbe.dynamicinventory.compat.ae2.PatternTargetPopup;
 
 /** Native virtual-slot dragging and its scrollbar use the machine origin, not the expanded outer frame. */
 @Mixin(targets = "appeng.client.gui.AEBaseGui", remap = false)
 public abstract class AeGuiInputMixin {
+
+    @Inject(method = "drawScreen", remap = true, at = @At("TAIL"))
+    private void dynamicinventory$drawPopupAboveInventory(int x, int y, float partialTicks, CallbackInfo ci) {
+        if (this instanceof PatternTargetPopup popup) popup.dynamicinventory$drawPatternTargetPopup(x, y);
+    }
+
+    @Inject(method = "handleMouseInput", remap = true, at = @At("HEAD"), cancellable = true)
+    private void dynamicinventory$popupMousePriority(CallbackInfo ci) {
+        if (this instanceof PatternTargetPopup popup && popup.dynamicinventory$handlePatternTargetMouse()) ci.cancel();
+    }
 
     @Inject(method = "mouseClickMove", remap = true, at = @At("HEAD"), cancellable = true)
     private void dynamicinventory$requireMouseButton(int x, int y, int button, long elapsed, CallbackInfo ci) {

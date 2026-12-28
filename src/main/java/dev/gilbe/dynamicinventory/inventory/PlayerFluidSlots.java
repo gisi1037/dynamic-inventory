@@ -17,6 +17,7 @@ import net.minecraftforge.fluids.IFluidContainerItem;
 
 import dev.gilbe.dynamicinventory.compat.IntegrationProfile;
 import dev.gilbe.dynamicinventory.container.PlayerInventoryTransfers;
+import dev.gilbe.dynamicinventory.container.SlotAvailability;
 import dev.gilbe.dynamicinventory.upgrades.InventoryUpgrades;
 import dev.gilbe.dynamicinventory.upgrades.UpgradeSettings;
 
@@ -99,7 +100,7 @@ public final class PlayerFluidSlots {
         if (cell < -1 || cell >= unlocked || (cell == -1 && !store)) return false;
         if (source != null && (!store || inventory.getItemStack() != null
             || !PlayerInventoryTransfers.ordinarySource(player, source)
-            || !source.func_111238_b()
+            || !SlotAvailability.enabled(source)
             || !source.canTakeStack(player))) return false;
         ItemStack original = source == null ? inventory.getItemStack() : source.getStack();
         if (original == null || original.stackSize <= 0) return false;

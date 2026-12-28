@@ -6,7 +6,7 @@ import java.util.Map;
 import cpw.mods.fml.common.Loader;
 import dev.gilbe.dynamicinventory.DynamicInventory;
 
-/** Exact named fixtures are checked independently; selecting a daily does not qualify it. */
+/** Stable fixtures use their pins. Rolling profiles can also qualify against reviewed integration classes. */
 public final class PackCompatibility {
 
     private static final Map<String, String> OPTIONAL_BRIDGES = new LinkedHashMap<>();
@@ -61,6 +61,8 @@ public final class PackCompatibility {
 
     public static boolean acceptsBogo(Map<String, String> remote) {
         IntegrationProfile profile = IntegrationProfile.selected();
+        // Rolling clients compare capabilities in the inventory handshake.
+        if (profile.usesRollingModContracts()) return true;
         if (profile.skipsUnreviewedIntegrations()) {
             // Forge can probe status before pre-init. Only compare optional bridges after local discovery.
             Boolean local = localBogoBridge;
@@ -68,6 +70,23 @@ public final class PackCompatibility {
                 .equals(remote.get("bogosorter"));
         }
         return enabled() == remote.containsKey("bogosorter");
+    }
+
+    public static String wireCapabilities() {
+        if (!IntegrationProfile.selected()
+            .usesRollingModContracts()) return "";
+        return "daily-mod-contracts\n" + BackhandCompatibility.enabled()
+            + "\n"
+            + bogo()
+            + "\n"
+            + aePinnedPanel()
+            + "\n"
+            + supports("modularui")
+            + "\n"
+            + supports("modularui2")
+            + "\n"
+            + supports("gregtech")
+            + "\n";
     }
 
     public static void verifyVersions() {
@@ -126,15 +145,23 @@ public final class PackCompatibility {
         IntegrationProfile profile = IntegrationProfile.selected();
         String version = profile.version(project);
         if (!matchesVersion(id, version)) {
+            if (profile.usesRollingModContracts()) throw new IllegalStateException(
+                profile.profileName() + " could not verify the inventory hooks for " + id + " " + loadedVersion(id));
             throw new IllegalStateException(profile.profileName() + " requires " + id + " " + version);
         }
     }
 
     static boolean matchesVersion(String id, String version) {
-        return Loader.isModLoaded(id) && version.equals(
-            Loader.instance()
-                .getIndexedModList()
-                .get(id)
-                .getVersion());
+        String loaded = loadedVersion(id);
+        return loaded != null && (version.equals(loaded) || IntegrationProfile.selected()
+            .usesRollingModContracts() && DailyModContracts.matches(id));
+    }
+
+    static String loadedVersion(String id) {
+        if (!Loader.isModLoaded(id)) return null;
+        return Loader.instance()
+            .getIndexedModList()
+            .get(id)
+            .getVersion();
     }
 }

@@ -148,8 +148,9 @@ public final class SlotLockControls {
             || ClientInputGuard.isPending(gui)
             || PackCompatibility.enabled() && PackClientCompatibility.neiDragging()) return false;
         Slot slot = access.dynamicinventory$slotAt(x, y);
-        if (slot == null || slot.getHasStack() || PlayerInventoryTransfers.refillTemplate(player, slot) == null)
-            return false;
+        if (slot == null || !slot.func_111238_b()
+            || slot.getHasStack()
+            || PlayerInventoryTransfers.refillTemplate(player, slot) == null) return false;
         PanelTransferRequest.refillFilter(
             gui.inventorySlots,
             InventoryLayout.of(player.inventory)

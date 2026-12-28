@@ -43,7 +43,9 @@ dependencies {
     ["Baubles-Expanded", "NotEnoughItems", "CodeChickenCore", "InventoryBogoSorter",
         "ModularUI2", "ModularUI", "TinkersConstruct", "Galacticraft", "OpenBlocks", "OpenModsLib",
         "Applied-Energistics-2-Unofficial"].each { name ->
-        compileOnly("com.github.GTNewHorizons:${name}:${pin(name)}:dev") { transitive = false }
+        def artifact = inventoryProfile == "daily-865" && name == "Applied-Energistics-2-Unofficial" ?
+            "Applied-Energistics-2-NH" : name
+        compileOnly("com.github.GTNewHorizons:${artifact}:${pin(name)}:dev") { transitive = false }
     }
     // ModularUI2 exposes these types on its public screen interface.
     if (inventoryProfile == "isolated") {
@@ -55,6 +57,7 @@ dependencies {
     compileOnly("com.github.GTNewHorizons:Minecraft-Backpack-Mod:2.6.18-GTNH:dev") { transitive = false }
     compileOnly("com.github.GTNewHorizons:AE2FluidCraft-Rework:${pins['AE2FluidCraft-Rework'] ?: '1.5.116-gtnh'}:dev") { transitive = false }
     compileOnly("com.github.GTNewHorizons:Draconic-Evolution:${pins['Draconic-Evolution'] ?: '1.5.35-GTNH'}:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:Binnie:2.6.52:dev") { transitive = false }
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:GTNHExtLib:${pin('GTNHExtLib')}")
 }
 

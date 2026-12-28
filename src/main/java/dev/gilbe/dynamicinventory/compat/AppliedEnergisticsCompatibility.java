@@ -9,6 +9,15 @@ import dev.gilbe.dynamicinventory.compat.ae2.AppliedEnergisticsContainerAccess;
 /** Exact native machine and terminal hosts reviewed in the pinned AE2 profiles. */
 public final class AppliedEnergisticsCompatibility {
 
+    static boolean supportsPatternTargetPopup() {
+        String widget = "appeng/client/gui/widgets/GuiPatternTargetPanel";
+        var draw = ModBytecode
+            .method(ModBytecode.read("appeng/client/gui/implementations/GuiPatternTerm"), "(II)V", "drawTargetPanel");
+        return ModBytecode.calls(draw, widget, "draw", "(II)V") == 1 && ModBytecode
+            .method(ModBytecode.read(widget), "(Lappeng/client/gui/AEBaseGui;L" + widget + "$Actions;)V", "<init>")
+            != null;
+    }
+
     private static final String WIRELESS_CRAFTING_ID = "dynamicinventory:ae2_wireless_crafting_terminal";
     private static final String WIRELESS_CRAFTING_CONTAINER = "net.p455w0rd.wirelesscraftingterminal.common.container.ContainerWirelessCraftingTerminal";
 

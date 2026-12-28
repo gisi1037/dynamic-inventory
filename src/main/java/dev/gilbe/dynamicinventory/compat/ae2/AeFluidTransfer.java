@@ -15,7 +15,7 @@ import dev.gilbe.dynamicinventory.inventory.PlayerFluidSlots;
 import dev.gilbe.dynamicinventory.mixins.appliedenergistics2.AeFluidMonitorAccess;
 import dev.gilbe.dynamicinventory.network.FluidSlotSync.Source;
 
-/** Extract from the same filtered, powered monitor used by the open terminal. */
+/** Transfer fluids through the open terminal's own powered storage. */
 public final class AeFluidTransfer {
 
     private AeFluidTransfer() {}
@@ -42,8 +42,10 @@ public final class AeFluidTransfer {
         if (security == null || !security
             .hasPermission(player, request == null ? SecurityPermissions.INJECT : SecurityPermissions.EXTRACT))
             return false;
-        var monitor = ((AeFluidMonitorAccess) terminal)
-            .dynamicinventory$filteredMonitor(AEFluidStackType.FLUID_STACK_TYPE);
+        var access = (AeFluidMonitorAccess) terminal;
+        // A deposit names a fluid in the player panel, independently of what the terminal displays.
+        var monitor = request == null ? access.dynamicinventory$monitor(AEFluidStackType.FLUID_STACK_TYPE)
+            : access.dynamicinventory$filteredMonitor(AEFluidStackType.FLUID_STACK_TYPE);
         if (monitor == null) return false;
         if (request == null) return PlayerFluidSlots.push(player, cell, (offered, execute) -> {
             int amount = offered.amount;

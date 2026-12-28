@@ -47,6 +47,9 @@ public abstract class ConduitGuiMixin implements ConduitLayout {
     private boolean dynamicinventory$rebuilding;
 
     @Unique
+    private boolean dynamicinventory$filterLayoutPending;
+
+    @Unique
     private ContainerPanelAccess dynamicinventory$access() {
         return (ContainerPanelAccess) this;
     }
@@ -54,6 +57,38 @@ public abstract class ConduitGuiMixin implements ConduitLayout {
     @Override
     public Rect dynamicinventory$tabBounds(int left, int top, int width) {
         return new Rect(left + width - TAB_INSET, top + 4, TAB_WIDTH, tabs.size() * 24);
+    }
+
+    @Override
+    public int dynamicinventory$ghostSlotBottom() {
+        try {
+            List<?> slots = (List<?>) getClass().getMethod("getGhostSlots")
+                .invoke(this);
+            if (slots.isEmpty()) return 0;
+            Class<?> type = Class.forName("com.enderio.core.client.gui.widget.GhostSlot");
+            var visible = type.getMethod("isVisible");
+            var y = type.getField("y");
+            int bottom = 0;
+            for (Object slot : slots) {
+                if ((boolean) visible.invoke(slot)) bottom = Math.max(bottom, y.getInt(slot) + 16);
+            }
+            return bottom;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot measure Ender IO conduit filter slots", failure);
+        }
+    }
+
+    @Override
+    public void dynamicinventory$filterLayoutChanged() {
+        dynamicinventory$filterLayoutPending = true;
+    }
+
+    @Override
+    public void dynamicinventory$refreshFilters() {
+        if (!dynamicinventory$filterLayoutPending) return;
+        dynamicinventory$filterLayoutPending = false;
+        NativeInventoryPanel panel = dynamicinventory$access().dynamicinventory$panel();
+        if (panel != null) panel.refreshNativeControls();
     }
 
     // Native tab changes reinitialize directly, outside Forge's normal init events.
@@ -70,6 +105,7 @@ public abstract class ConduitGuiMixin implements ConduitLayout {
 
     @Inject(method = { "initGui", "func_73866_w_" }, at = @At("RETURN"))
     private void dynamicinventory$after(CallbackInfo ci) {
+        dynamicinventory$filterLayoutPending = false;
         if (dynamicinventory$rebuilding) {
             dynamicinventory$rebuilding = false;
             dynamicinventory$access().dynamicinventory$panel(new NativeInventoryPanel((GuiContainer) (Object) this));

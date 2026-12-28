@@ -1,9 +1,14 @@
 # Binnie's Mods
 
-**Loaded ID:** `BinnieCore`. **Status:** inspection required; Forestry support
-must not implicitly register Binnie screens. Future Java owner: `BinnieCompatibility`.
+**Loaded IDs:** `BinnieCore` and `Genetics`. The Acclimatiser supports the
+expanded inventory in attached and detached mode.
 
-Audit each relevant Binnie module's machines and storage independently, including
+Binnie builds its slots from client widgets and registers them on the server.
+`AcclimatiserContainer` creates the same native slot IDs before the opening
+handshake. The machine uses Binnie's insertion rules. Extractions use Dynamic
+Inventory's player-slot routing.
+
+Audit other Binnie machines and storage independently, including
 attached-inventory discovery and custom slot widgets. Record the actual module
 IDs required by a patch rather than treating `BinnieCore` as proof of every add-on.
 

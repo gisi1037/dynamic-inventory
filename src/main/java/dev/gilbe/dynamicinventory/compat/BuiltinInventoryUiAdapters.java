@@ -14,6 +14,7 @@ public final class BuiltinInventoryUiAdapters {
         if (PackCompatibility.supports("GalacticraftCore")) GalacticraftCompatibility.registerInventoryAdapters();
         if (PackCompatibility.supports("IronChest")) IronChestCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("Forestry")) ForestryCompatibility.registerInventoryAdapters();
+        if (BinnieCompatibility.supported()) BinnieCompatibility.registerInventoryAdapters();
         if (GendustryCompatibility.supportedVersion()) GendustryCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("Railcraft")) RailcraftCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.profileVersion("appliedenergistics2", "Applied-Energistics-2-Unofficial")) {
@@ -24,6 +25,7 @@ public final class BuiltinInventoryUiAdapters {
                 ThaumicEnergisticsCompatibility.registerInventoryAdapters();
         }
         if (PackCompatibility.supports("etfuturum")) EtFuturumCompatibility.registerInventoryAdapters();
+        if (EtFuturumCompatibility.supportsChestAdapter()) EtFuturumCompatibility.registerChestAdapter();
         if (OptionalInventoryAdapters.reviewedVersion("EnderIO")
             && OptionalInventoryAdapters.reviewedVersion("endercore")) EnderIoCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("ExtraUtilities"))
@@ -45,6 +47,7 @@ public final class BuiltinInventoryUiAdapters {
             ThaumcraftCompatibility.registerInventoryAdapters();
         if (ThaumcraftCompatibility.researchTweaks() && OptionalInventoryAdapters.reviewedVersion("Thaumcraft"))
             ThaumcraftCompatibility.registerResearchTweaksAdapter();
+        OpenComputersCompatibility.registerInventoryAdapters();
         BackpackCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.reviewedVersion("witchery")) WitcheryCompatibility.registerInventoryAdapters();
         if (OptionalInventoryAdapters.profileVersion("SpiceOfLife", "SpiceOfLife"))

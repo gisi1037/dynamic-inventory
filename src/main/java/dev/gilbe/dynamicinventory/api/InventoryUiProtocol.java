@@ -19,6 +19,10 @@ public final class InventoryUiProtocol {
 
     /** Callback implementation names are unstable; integrations must bump their declared compatibility revision. */
     public static String digest(List<InventoryUiAdapter> adapters) {
+        return digest(adapters, "");
+    }
+
+    static String digest(List<InventoryUiAdapter> adapters, String capabilities) {
         List<String> declarations = new ArrayList<>();
         for (InventoryUiAdapter adapter : adapters) declarations.add(
             adapter.getId() + "\n"
@@ -37,6 +41,7 @@ public final class InventoryUiProtocol {
         Collections.sort(declarations);
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");
+            hash.update(capabilities.getBytes(StandardCharsets.UTF_8));
             for (String declaration : declarations) hash.update(declaration.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
             for (byte value : hash.digest()) {

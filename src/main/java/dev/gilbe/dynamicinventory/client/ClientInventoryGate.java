@@ -3,12 +3,14 @@ package dev.gilbe.dynamicinventory.client;
 import java.security.MessageDigest;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.network.play.client.C17PacketCustomPayload;
 
 import dev.gilbe.dynamicinventory.DynamicInventory;
 import dev.gilbe.dynamicinventory.api.InventoryUi;
+import dev.gilbe.dynamicinventory.compat.ExperimentalInventoryUiAdapters;
 import dev.gilbe.dynamicinventory.compat.PackClientCompatibility;
 import dev.gilbe.dynamicinventory.compat.PackCompatibility;
 import dev.gilbe.dynamicinventory.network.InventoryOpeningProtocol;
@@ -41,7 +43,7 @@ public final class ClientInventoryGate {
         Container active = player.openContainer;
         if (active.windowId == 0) return active == player.inventoryContainer || InventoryUi.findAdapter(active) == null;
         if (container == active && offer != null) return ready;
-        return InventoryUi.findAdapter(active) == null;
+        return !expectsOpeningOffer(active);
     }
 
     public void receive(Minecraft client, byte[] payload) {
@@ -87,7 +89,12 @@ public final class ClientInventoryGate {
                 byte[] local = InventoryOpeningProtocol.describe(container, player.inventory);
                 if (local == null || !MessageDigest.isEqual(local, offer.digest))
                     refuse(client, "Client inventory mapping changed during initial synchronization");
-                else ready = true;
+                else {
+                    ready = true;
+                    if (ExperimentalInventoryUiAdapters.contains(InventoryUi.findAdapter(container))
+                        && client.currentScreen instanceof GuiContainer gui
+                        && gui.inventorySlots == container) PlayerInventoryEvents.decorate(gui);
+                }
             }
         } catch (IllegalArgumentException invalid) {
             close(client, "Malformed inventory opening message");
@@ -119,7 +126,7 @@ public final class ClientInventoryGate {
         Container active = player.openContainer;
         // A known client screen starts locked, even before the offer arrives. Construction/init may still use
         // window 0; wait for the open handler to assign its real ID before beginning this deadline.
-        if (container == null && active.windowId != 0 && InventoryUi.findAdapter(active) != null) {
+        if (container == null && active.windowId != 0 && expectsOpeningOffer(active)) {
             container = active;
             window = active.windowId;
             deadline = player.ticksExisted + InventoryOpeningProtocol.TIMEOUT_TICKS;
@@ -193,8 +200,7 @@ public final class ClientInventoryGate {
             current = true;
         }
         // An unsolicited contents packet can precede the first tick/offer; the registered active screen is locked too.
-        current |= container == null && player.openContainer.windowId != 0
-            && InventoryUi.findAdapter(player.openContainer) != null;
+        current |= container == null && player.openContainer.windowId != 0 && expectsOpeningOffer(player.openContainer);
         clear();
         if (current) {
             DynamicInventory.LOG.warn("Closed client inventory window: {}", reason);
@@ -205,5 +211,11 @@ public final class ClientInventoryGate {
     private static void send(Minecraft client, Message message) {
         client.getNetHandler()
             .addToSendQueue(new C17PacketCustomPayload(InventoryOpeningProtocol.CHANNEL, message.encode()));
+    }
+
+    private static boolean expectsOpeningOffer(Container active) {
+        // A candidate remains native unless the server explicitly offers its expanded binding.
+        var adapter = InventoryUi.findAdapter(active);
+        return adapter != null && !ExperimentalInventoryUiAdapters.contains(adapter);
     }
 }

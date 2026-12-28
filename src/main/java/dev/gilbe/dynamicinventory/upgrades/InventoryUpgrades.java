@@ -35,6 +35,11 @@ public final class InventoryUpgrades {
     public static Item[] belts = new Item[0];
 
     public static void register() {
+        registerItems();
+        CreativeSizeRequest.initialize();
+    }
+
+    public static void registerItems() {
         module = new CapacityModuleItem();
         GameRegistry.registerItem(module, "capacity_module");
         // Optional API classes are loaded only if Baubles is actually present.
@@ -45,7 +50,6 @@ public final class InventoryUpgrades {
         // Keep a distinct hidden entry: older worlds contain BOTH this ID and the UHV belt ID.
         // Remapping both names onto one registered item makes Forge reject the world ID map.
         GameRegistry.registerItem(new LegacyInventoryControllerItem(), "creative_inventory_controller");
-        CreativeSizeRequest.initialize();
     }
 
     /** The UHV belt supplies the size editor as well as its normal equipment bonus. */
